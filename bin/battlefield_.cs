@@ -150,6 +150,27 @@ public partial class battlefield_ : Control
     private List<cardBase_> cardInPlaces = new List<cardBase_>();
     public bool _displayOrderDirty = true;
     private VBoxContainer _enemyIntentContainer;
+
+    /// <summary>敌方意图面板的场景：布局（底板 / 滚动区 / 行容器）全在 tscn 里，代码不再拼控件。</summary>
+    private const string EnemyIntentPanelPath = "res://bin/enemy_intent_panel.tscn";
+
+    /// <summary>一条敌方意图行的场景：图标 + 自动换行的描述（见 AddEnemyIntentRow）。</summary>
+    private const string EnemyIntentRowPath = "res://bin/enemy_intent_row.tscn";
+
+    /// <summary>
+    /// 战场节点是否还活着。回合切换 / 抽牌 / 特效这些异步链路在「保存并退出、结算、认输」
+    /// 切走场景之后还会继续跑一帧以上——碰已释放的原生对象就会抛 ObjectDisposedException。
+    /// 每个 await 之后都用它挡一下。
+    /// </summary>
+    internal bool BattleAlive() => GodotObject.IsInstanceValid(this) && IsInsideTree();
+
+    /// <summary>
+    /// 卡牌节点是否还活着。卡牌可能已被回收 / 随换牌层释放，但 C# 引用还留在
+    /// `cardInPlaces` 里；`getState()` 这类纯托管字段仍能读，碰 `Visible` / `Texture`
+    /// 这类原生属性就会炸。遍历场上卡之前先过这一道。
+    /// </summary>
+    internal static bool CardAlive(cardBase_ card) =>
+        card != null && GodotObject.IsInstanceValid(card);
     private int _battleEnemyLandKilled = 0;
     private int _battleEnemyAirKilled = 0;
     private int _battleFriendlyDead = 0;
@@ -428,8 +449,10 @@ public partial class battlefield_ : Control
                     continue;
 
                 // 弃牌动画中的卡不参与Z-index/子节点顺序重置；
-                // 正在播卡牌自身特效（flying）的卡同理——那会儿它的层级是特效在管。
-                if (card.isDiscarding || card.isUnderCardEffect)
+                // 正在播卡牌自身特效（flying）的卡同理——那会儿它的层级是特效在管；
+                // 正在移动的卡也一样：它要压在场上的卡上面（老板要求），
+                // 这里若把它打回 ZIndex=10，移动中的卡就会被别的场上卡盖住。
+                if (card.isDiscarding || card.isUnderCardEffect || card.isMoving)
                     continue;
 
                 // 跳过已临时Reparent到其他节点的卡（如ShowCardChoice期间）
@@ -580,8 +603,8 @@ Player player1;
 Player player2;
     private cardBase_ myHq;
 
-    /// <summary>左上角的设置按钮（场景里的 `SettingsButton`）。与 ESC 走同一个入口。</summary>
-    private Button settingsButton;
+    /// <summary>左上角的设置按钮（场景里的 `SettingsButton`，齿轮图标）。与 ESC 走同一个入口。</summary>
+    private TextureButton settingsButton;
 
     /// <summary>
     /// 检查卡牌是否在合法区域内
@@ -616,7 +639,7 @@ private const int OpeningHandSize = 5;
 /// </summary>
     public override void _Ready()
     {
-        // 战斗专属BGM优先：music.ini 中配置了 battleBGM_<敌人预设名> 就用它，否则回退到通用 battle 槽位
+        // 战斗BGM：本关在 music.ini 里标了 battleBGM_<关卡id> 就立刻切过去；没标就保持当前音乐（不切歌）
         MusicManager.Instance?.PlayBattleSlot(BattleStateManager.ResolveEnemyPreset());
         GD.Print("_Ready method called");
 
@@ -657,12 +680,23 @@ private const int OpeningHandSize = 5;
         // 「下一回合」按下时响一声按键音（战斗界面里只有它用这个音）。
         UiClickSound.Attach(buttonNextTurn);
 
-        // 左上角的设置按钮：与 ESC 同一个入口（见 OpenPauseMenu）
-        settingsButton = GetNodeOrNull<Button>("SettingsButton");
+        // 左上角的设置按钮（齿轮图标）：与 ESC 同一个入口（见 OpenPauseMenu）。
+        // UiButtonFx 负责悬停 1.05x / 按下 0.95x + 快速转一圈的反馈。
+        settingsButton = GetNodeOrNull<TextureButton>("SettingsButton");
         if (settingsButton != null)
         {
             settingsButton.Pressed += OpenPauseMenu;
             UiClickSound.Attach(settingsButton);
+            UiButtonFx.Attach(settingsButton);
+        }
+
+        // 右下角的卡组按钮（场景里的 DeckButton，卡组.png）：替代原来的「打开牌堆」文字按钮。
+        // 与设置齿轮同一套缩放反馈，但**按下不旋转**（老板要求）。
+        var deckButton = GetNodeOrNull<TextureButton>("DeckButton");
+        if (deckButton != null)
+        {
+            UiClickSound.Attach(deckButton);
+            UiButtonFx.Attach(deckButton, spinOnPress: false);
         }
 
         // 初始化卡组：优先复用WorldMap已缓存的卡牌数据，避免重复解析card.ini
@@ -674,14 +708,15 @@ private const int OpeningHandSize = 5;
         else
         {
             // 冷启动回退：独立调试battlefield场景时手动加载
-            var INIpath = "res://cards/card.ini";
+            var INIpath = GameData.Resolve("res://cards/card.ini");
             if (!Godot.FileAccess.FileExists(INIpath))
             {
                 GD.PushError($"INI file not found: {INIpath}");
                 return;
             }
             var configFile = new IniFile();
-            configFile.Load("cards\\card.ini");
+            using (var stream = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(Godot.FileAccess.Open(INIpath, Godot.FileAccess.ModeFlags.Read).GetAsText())))
+                configFile.Load(stream);
             Dictionary<string, CardData> _items = [];
             foreach (var section in configFile)
             {
@@ -735,9 +770,6 @@ private const int OpeningHandSize = 5;
         GetNode<End>("end").Visible = false;
 
         _ = StartBattleAsync();
-
-        // 右上角"查看卡组"按钮
-        CreateDeckViewButton();
     }
 
     /// <summary>
@@ -792,30 +824,6 @@ private const int OpeningHandSize = 5;
             // 无论换牌流程是否出问题，都必须解锁，否则玩家永远动不了
             AllowControl();
         }
-    }
-
-    /// <summary>
-    /// 在屏幕右上角创建"查看卡组"按钮，显示持久化的原始卡组（不含战斗临时卡）
-    /// </summary>
-    private void CreateDeckViewButton()
-    {
-        var viewSize = GetViewportRect().Size;
-        var viewDeckBtn = new Button();
-        viewDeckBtn.Text = "卡组";
-        viewDeckBtn.Position = new Vector2(viewSize.X - 110, 10);
-        viewDeckBtn.Size = new Vector2(90, 36);
-        viewDeckBtn.ZIndex = 1000;
-        viewDeckBtn.Pressed += () =>
-        {
-            var displayDeck = BattleStateManager.BuildDisplayDeck();
-            BattleStateManager.ShowDeckViewer(this, displayDeck);
-        };
-        AddChild(viewDeckBtn);
-
-        // 这个按钮是 `_Ready` 之后才建的，所以 `AttachAll` 那一轮扫不到它，
-        // 得在**创建处**单独挂。（战斗里点开卡组之后那个「返回」按钮在 DisplayCard 里，
-        // 由它自己的 `_Ready` 覆盖。）
-        UiClickSound.Attach(viewDeckBtn);
     }
 
     /// <summary>
@@ -1278,6 +1286,10 @@ private const int OpeningHandSize = 5;
                              float? time = null, cardBase_ source = null, int count = 0)
     {
         if (string.IsNullOrWhiteSpace(effectNames)) return false;
+
+        // 场景已经切走（保存并退出 / 结算 / 认输）时，回合切换的异步链路可能还在跑：
+        // 往一个已释放的战场 AddChild 会抛 ObjectDisposedException（老板日志里 0:15 / 1:09 那两条）。
+        if (!BattleAlive()) return false;
 
         bool started = false;
         foreach (string raw in SplitEffectString(effectNames, ','))
@@ -2876,21 +2888,25 @@ InputState currentInputState = InputState.nil;
     /// </summary>
     async Task EnemyTurnAsync()
     {
+        if (!BattleAlive()) return;
         turn++;
         ForbidControl();
         RefreshCardsInField(IsFriend.enemy);
 
         // 敌方回合开始时，对敌方单位应用动员等trait
         await ApplyEnemyTurnStartTraits();
+        if (!BattleAlive()) return;
 
         // 执行敌方行动队列
         await ExecuteEnemyActionQueue();
+        if (!BattleAlive()) return;
 
         // 敌人行动 AI：移动并攻击
         await EnemyPerformActionsAsync();
+        if (!BattleAlive()) return;
 
         // 敌方回合结束时，移除敌方单位的压制
-        foreach (var unit in cardInPlaces.Where(x => x.getState() == CardState.placed && x.GetIsFriend() == IsFriend.enemy))
+        foreach (var unit in cardInPlaces.Where(x => CardAlive(x) && x.getState() == CardState.placed && x.GetIsFriend() == IsFriend.enemy).ToList())
         {
             if (unit.HasTrait(UnitTraits.Suppressed))
                 unit.RemoveTrait(UnitTraits.Suppressed);
@@ -2932,7 +2948,7 @@ InputState currentInputState = InputState.nil;
         enemyActionQueue.Clear(); // 清空现有队列
         _battleStartEffect = "";  // 开局效果同理：换关卡不能沿用上一关的
         
-        var iniPath = "res://cards/enemyTurn.ini";
+        var iniPath = GameData.Resolve("res://cards/enemyTurn.ini");
         
         if (!Godot.FileAccess.FileExists(iniPath))
         {
@@ -3015,49 +3031,35 @@ InputState currentInputState = InputState.nil;
         GD.Print($"Loaded enemy action queue for {enemyHqName}: {enemyActionQueue.Count} entries");
     }
 
+    /// <summary>
+    /// 敌方意图面板：布局全在 `bin/enemy_intent_panel.tscn`（底板 + ScrollContainer + Scroll/Rows），
+    /// 这里只实例化场景、接出行容器——不再用代码拼控件。
+    /// </summary>
     void CreateEnemyIntentPanel()
     {
-        var panel = new Control();
-        panel.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
-        panel.Position = new Vector2(10, 200);
-        panel.Size = new Vector2(300, 400);
-        panel.ZIndex = 50;
+        var scene = ResourceLoader.Load<PackedScene>(EnemyIntentPanelPath);
+        if (scene?.Instantiate() is not Control panel)
+        {
+            GD.PushWarning($"{Time.GetDatetimeStringFromSystem()} battlefield_.cs: 意图面板场景加载失败 {EnemyIntentPanelPath}");
+            return;
+        }
 
-        var bg = new ColorRect();
-        bg.Color = new Color(0, 0, 0, 0.55f);
-        bg.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        bg.MouseFilter = Control.MouseFilterEnum.Ignore;
-        panel.AddChild(bg);
-
-        // 面板高度固定，但 ADD: 队列只增不减（马马耶夫岗峰值 13 行，柏林 11 行），
-        // 直接挂 VBoxContainer 时超出的行会画到面板底色之外、叠在战场上。
-        // 套一层 ScrollContainer 把它们收进面板内滚动。
-        var scroll = new ScrollContainer();
-        scroll.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        scroll.OffsetLeft = 6;
-        scroll.OffsetTop = 6;
-        scroll.OffsetRight = -6;
-        scroll.OffsetBottom = -6;
-        scroll.HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled;
-        // 纵向用 ShowNever 而非 Disabled：滚轮滚动必须保留（高行数关卡靠它收纳
-        // 溢出行动行），只是不绘制滚动条——滚动条既在战场上显得杂乱，又占去约 12px 宽度
-        scroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
-        panel.AddChild(scroll);
-
-        _enemyIntentContainer = new VBoxContainer();
-        // 子节点撑满滚动区宽度，否则行宽会塌成内容宽度
-        _enemyIntentContainer.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        _enemyIntentContainer.AddThemeConstantOverride("separation", 6);
-        // 必须是 Ignore：行若拦截鼠标事件，滚轮就传不到 ScrollContainer
-        _enemyIntentContainer.MouseFilter = Control.MouseFilterEnum.Ignore;
-        scroll.AddChild(_enemyIntentContainer);
+        _enemyIntentContainer = panel.GetNodeOrNull<VBoxContainer>("Scroll/Rows");
+        if (_enemyIntentContainer == null)
+        {
+            GD.PushWarning($"{Time.GetDatetimeStringFromSystem()} battlefield_.cs: 意图面板缺少 Scroll/Rows 容器");
+            panel.QueueFree();
+            return;
+        }
 
         AddChild(panel);
     }
 
     void RefreshEnemyIntentPanel()
     {
-        if (_enemyIntentContainer == null) return;
+        // 战场/行容器可能已经随场景切换释放（回合切换的异步尾部会跑到这里）。
+        if (!BattleAlive()) return;
+        if (_enemyIntentContainer == null || !GodotObject.IsInstanceValid(_enemyIntentContainer)) return;
 
         foreach (var child in _enemyIntentContainer.GetChildren())
             child.QueueFree();
@@ -3080,28 +3082,30 @@ InputState currentInputState = InputState.nil;
         }
     }
 
-    /// <summary>往意图面板追加一行：左侧图标，右侧描述。</summary>
+    /// <summary>
+    /// 往意图面板追加一行：行布局在 `bin/enemy_intent_row.tscn`（图标 + 自动换行的 Label），
+    /// 这里只填图标与描述。描述走自动换行，长文本不再被截断。
+    /// </summary>
     void AddEnemyIntentRow(string iconName, string description)
     {
-        var row = new HBoxContainer();
-        row.MouseFilter = Control.MouseFilterEnum.Ignore;
+        var scene = ResourceLoader.Load<PackedScene>(EnemyIntentRowPath);
+        if (scene?.Instantiate() is not HBoxContainer row)
+        {
+            GD.PushWarning($"{Time.GetDatetimeStringFromSystem()} battlefield_.cs: 意图行场景加载失败 {EnemyIntentRowPath}");
+            return;
+        }
 
-        var icon = new TextureRect();
-        icon.Texture = IconCache.GetIcon(iconName) ?? IconCache.GetIcon("boss");
-        icon.CustomMinimumSize = new Vector2(64, 64);
-        icon.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
-        icon.StretchMode = TextureRect.StretchModeEnum.KeepAspect;
-        icon.MouseFilter = Control.MouseFilterEnum.Ignore;
-        row.AddChild(icon);
+        var icon = row.GetNodeOrNull<TextureRect>("Icon");
+        if (icon != null)
+        {
+            icon.Texture = IconCache.GetIcon(iconName) ?? IconCache.GetIcon("boss");
+        }
 
-        var label = new Label();
-        label.Text = description;
-        label.AddThemeFontSizeOverride("font_size", 14);
-        label.AddThemeColorOverride("font_color", Colors.White);
-        label.VerticalAlignment = VerticalAlignment.Center;
-        label.CustomMinimumSize = new Vector2(220, 64);
-        label.MouseFilter = Control.MouseFilterEnum.Ignore;
-        row.AddChild(label);
+        var label = row.GetNodeOrNull<Label>("Text");
+        if (label != null)
+        {
+            label.Text = description;
+        }
 
         _enemyIntentContainer.AddChild(row);
     }
@@ -3811,6 +3815,16 @@ async Task enemySummonAsync()
     private const int DeathCheckGateStuckSeconds = 10;
 
     /// <summary>
+    /// 闸门关着时，**超过这个时长**才把「有单位血 ≤ 0 却没结算」当异常报警。
+    ///
+    /// 正常的一次攻击 / 移动动画（1~2 秒）期间闸门本来就是关着的：伤害已经落地、
+    /// 阵亡结算要等动画结束后的那次检查。以前这里一看到「闸门=1 且有单位 ≤ 0」
+    /// 就报警，于是每次打死人都会刷一条「死亡检查被闸门挡住」的误报，
+    /// 把真正的卡死信号也淹了（2026-11-14 老板贴日志时正是这种情况）。
+    /// </summary>
+    private const int DeathCheckGateWarnSeconds = 5;
+
+    /// <summary>
     /// 闸门关太久就强制打开。
     ///
     /// `using var guard = PauseDeathCheckScoped()` 只能覆盖「返回」和「抛异常」，
@@ -3903,7 +3917,13 @@ async Task enemySummonAsync()
 
         if (pauseDeathCheck == 1)
         {
-            // 闸门还关着时也要报：这一条路径原本是彻底静默的，只有这里能说明白是谁挡的。
+            // 闸门是「正常暂停」还是「卡死」要看关了多久：一次攻击/移动动画期间
+            // 闸门本来就会关 1~2 秒，这一拍由动画结束后的检查结算，不是异常。
+            if (Time.GetTicksMsec() - _deathCheckPausedSinceMsec
+                < (ulong)DeathCheckGateWarnSeconds * 1000UL)
+                return;
+
+            // 关得明显超过一次动画了才报：这一条路径原本是彻底静默的，只有这里能说明白是谁挡的。
             WarnIfHqShouldHaveDied();
             WarnIfDeathSkippedByGate();
             return;
@@ -3918,10 +3938,15 @@ async Task enemySummonAsync()
         deathCheckRunning = true;
         try
         {
+            // 一次顶层检查里，同一张卡只结算一次。`do/while` 会反复跑「还有没有新的
+            // 待死单位」，而某些兜底补录（比如 hqWasLethal）可能把已经进死亡流程的
+            // 单位再补进列表——没有这个集合就会反复结算、循环永远不退出（BUGS #71：
+            // 打死敌方总部时游戏卡死）。见 ProcessDeadUnitsOnceAsync。
+            var processedThisCheck = new HashSet<cardBase_>();
             do
             {
                 deathCheckRequested = false;
-                await ProcessDeadUnitsOnceAsync();
+                await ProcessDeadUnitsOnceAsync(processedThisCheck);
             } while (deathCheckRequested && pauseDeathCheck == 0);
 
             // 跑完一整轮之后总部还是 ≤ 0 且没死，说明三道门里有一道卡住了——报出来。
@@ -3933,15 +3958,60 @@ async Task enemySummonAsync()
         }
     }
 
-    private async Task ProcessDeadUnitsOnceAsync()
+    private async Task ProcessDeadUnitsOnceAsync(HashSet<cardBase_> processedThisCheck)
     {
         var allCards = ReadCardInPlaces().ToList();
+
+        // **先记下「这一刻血已经 ≤ 0 的总部」，再落地缓存变更。**
+        //
+        // 原因是一个时序漏洞：扣血（`LoseDefence`）是**立刻**生效的，而治疗
+        // （`Heal` / `addDefence` / `GetDefence`，以及 `damage()` 这种）是**缓存**的，
+        // 要等下面那句 `ExecChangeList()` 才落地。于是「先挨打、后回血」在同一批里
+        // 互相抵消——总部血降到负数，又被治回正数，判死那一步看到的永远是正数。
+        //
+        // 老板报的「总部血变成负数却不死亡」就是这个。实测日志（2026-10-08 23:01）：
+        //
+        //     [HQ-LETHAL] 总部 moscow 的血变成 -1（本次 -2）
+        //     闪烁 defence: 目标值 = (1,1,1,1), 当前值 = 2      ← -1 + 3，被治回来了
+        //     （随后 Attack 结束、死亡检查跑，看到 +2，放过了它）
+        //
+        // 血 ≤ 0 就是死了，后面的治疗不该把它救回来。这不是给总部开特例：
+        // 普通单位走的是同一条判死路径，只是它们身上不会有「挨打后回血」的时点。
+        //
+        // **只统计「此刻还活着」的总部（state == placed）。** 已经进死亡流程的总部
+        // （`ProcessDeadUnitAsync` 会把 state 打成 destroyed）还会在 `cardInPlaces`
+        // 里停一拍等死亡动画，如果这里不过滤，下一轮检查会把它重新补进 `deadUnits`
+        // → 再次 `ProcessDeadUnitAsync` → `deathCheckRequested` 又为真 → `do/while`
+        // 永远出不来，整局卡死（2026-11-14 实测：打死敌方总部时刷了 11 万条告警后卡死）。
+        var hqWasLethal = allCards
+            .Where(c => c != null && c.isHq == HQ.hq
+                        && c.getState() == CardState.placed
+                        && c.ReadDefence() <= 0)
+            .ToList();
+
         foreach (var card in allCards)
         {
             if (card != null) await card.ExecChangeList();
         }
 
-        var deadUnits = allCards.Where(IsDeadPlacedUnit).ToList();
+        var deadUnits = allCards
+            .Where(IsDeadPlacedUnit)
+            .Where(processedThisCheck.Add)   // 一次顶层检查里每张卡只结算一次（BUGS #71）
+            .ToList();
+
+        // 被治疗救回来的总部，照样要死——补进待处理列表。
+        foreach (var hq in hqWasLethal)
+        {
+            if (deadUnits.Contains(hq)) continue;
+            // 双保险：这一刻它可能已经被别的路径结算过了（state 不再是 placed）。
+            // 再结算一次会重新触发 Dead 效果、并把 deathCheckRequested 永远置真。
+            if (hq.getState() != CardState.placed) continue;
+            if (!processedThisCheck.Add(hq)) continue;   // 本次检查里已经结算过它
+            GD.PushWarning($"{Time.GetDatetimeStringFromSystem()} battlefield_.cs: 总部 {hq.id} 的血"
+                         + $"在本轮结算里降到 ≤ 0，随后被治疗回 {hq.ReadDefence()}——按「血 ≤ 0 即阵亡」"
+                         + $"结算，治疗救不回来（见 BUGS #70）");
+            deadUnits.Add(hq);
+        }
         foreach (var deadUnit in deadUnits)
         {
             await ProcessDeadUnitAsync(deadUnit);
@@ -3980,8 +4050,9 @@ async Task enemySummonAsync()
     {
         var tasks = new List<Task>(cards.Count);
 
-        // 每批重置一次层级基数：同一批里后弃的压在前面的上面，但整批都待在
-        // [DiscardZBase, DiscardZMax] 这段区间里——也就是**始终在手牌下面**。
+        // 每批重置一次层级基数：同一批里后弃的压在前面的上面。整批待在
+        // [DiscardZBase, DiscardZMax] 这段区间里——按老板要求的顺序
+        // 「弃牌动画 > 手牌 > 移动动画 > 场上卡」，所以这段区间在手牌（20）**上面**。
         ResetDiscardZCounter();
 
         for (int i = 0; i < cards.Count; i++)
@@ -4129,11 +4200,17 @@ async Task enemySummonAsync()
 /// <returns></returns>
     private async Task RunTurnTransitionAsync()
     {
+        // 每个 await 之后都要重新确认战场还在：回合切换跑到一半按「保存并退出 / 认输」、
+        // 或结算面板已经切走场景时，继续往下碰卡牌 / 意图面板 / StartEffect 会抛
+        // ObjectDisposedException（老板日志里回合切换那三条）。
+        if (!BattleAlive()) return;
+
         // 触发友方回合结束时点
         await TriggerUnitEffects("FriendlyTurnEnd", null);
+        if (!BattleAlive()) return;
 
         // 友方回合结束时，移除友方单位的压制
-        foreach (var unit in cardInPlaces.Where(x => x.getState() == CardState.placed && x.GetIsFriend() == IsFriend.friend))
+        foreach (var unit in cardInPlaces.Where(x => CardAlive(x) && x.getState() == CardState.placed && x.GetIsFriend() == IsFriend.friend).ToList())
         {
             if (unit.HasTrait(UnitTraits.Suppressed))
                 unit.RemoveTrait(UnitTraits.Suppressed);
@@ -4141,21 +4218,26 @@ async Task enemySummonAsync()
 
         // 触发双方回合结束时点
         await TriggerUnitEffects("TurnEnd", null);
+        if (!BattleAlive()) return;
         await CheckIfAnyUnitDiedAsync(); // 检查死亡
+        if (!BattleAlive()) return;
         
         
         // 触发敌方回合开始时点
         await TriggerUnitEffects("EnemyTurnBegin", null);
+        if (!BattleAlive()) return;
         
         // 增加所有已部署单位的存活回合数
-        foreach(var card in cardInPlaces.Where(x=>x.getState()==CardState.placed).Where(x=>x.isFriend==IsFriend.enemy).ToList())
+        foreach(var card in cardInPlaces.Where(x=>CardAlive(x) && x.getState()==CardState.placed).Where(x=>x.isFriend==IsFriend.enemy).ToList())
         {
             card.IncrementLifeTime();
         }
         
         // 触发双方回合开始时点
         await TriggerUnitEffects("TurnBegin", null);
+        if (!BattleAlive()) return;
         await EnemyTurnAsync();
+        if (!BattleAlive()) return;
         
         // 触发友方回合开始时点
         // 友方回合开始：刷新友方单位。
@@ -4163,24 +4245,30 @@ async Task enemySummonAsync()
         // ① 与从前「敌方回合开头刷全部」的时序一致，时点里读到的 attackCountThisTurn 仍是 0；
         // ② 敌方回合里被效果刷进场的单位，到这里才终于获得行动能力。
         RefreshCardsInField(IsFriend.friend);
+        if (!BattleAlive()) return;
 
         await TriggerUnitEffects("FriendlyTurnBegin", null);
+        if (!BattleAlive()) return;
         await TriggerUnitEffects("TurnBegin", null);
+        if (!BattleAlive()) return;
 
         // 回合开始时trait处理
         await ApplyTurnStartTraits();
+        if (!BattleAlive()) return;
 
         // 增加所有已部署单位的存活回合数
-        foreach(var card in cardInPlaces.Where(x=>x.getState()==CardState.placed).Where(x=>x.isFriend==IsFriend.friend).ToList())
+        foreach(var card in cardInPlaces.Where(x=>CardAlive(x) && x.getState()==CardState.placed).Where(x=>x.isFriend==IsFriend.friend).ToList())
         {
             card.IncrementLifeTime();
         }
         
         await CheckIfAnyUnitDiedAsync(); // 检查死亡
+        if (!BattleAlive()) return;
 
         
         
         await player1.DrawCard();
+        if (!BattleAlive()) return;
         player1.AddPointMaxNatural();
 
         int pendingLoss = ReadMemory("pendingPointLoss");
@@ -4210,7 +4298,7 @@ async Task enemySummonAsync()
     void RefreshCardsInField(IsFriend side)
     {
         foreach (var card in cardInPlaces
-                     .Where(x => x != null && x.getState() == CardState.placed && x.GetIsFriend() == side)
+                     .Where(x => CardAlive(x) && x.getState() == CardState.placed && x.GetIsFriend() == side)
                      .ToList())
         {
             card.RefreshUnit();
@@ -4222,9 +4310,9 @@ async Task enemySummonAsync()
     /// </summary>
     private async Task ApplyTurnStartTraits()
     {
-        foreach (var card in cardInPlaces.Where(x => x.getState() == CardState.placed).ToList())
+        foreach (var card in cardInPlaces.Where(x => CardAlive(x) && x.getState() == CardState.placed).ToList())
         {
-            if (card == null) continue;
+            if (!CardAlive(card)) continue;
 
             // 动员：友方回合开始时+1攻击+1防御
             if (card.GetIsFriend() == IsFriend.friend && card.HasMobilizeActive())
@@ -4256,9 +4344,9 @@ async Task enemySummonAsync()
     /// </summary>
     private async Task ApplyEnemyTurnStartTraits()
     {
-        foreach (var card in cardInPlaces.Where(x => x.getState() == CardState.placed).ToList())
+        foreach (var card in cardInPlaces.Where(x => CardAlive(x) && x.getState() == CardState.placed).ToList())
         {
-            if (card == null) continue;
+            if (!CardAlive(card)) continue;
 
             // 动员：敌方回合开始时+1攻击+1防御
             if (card.GetIsFriend() == IsFriend.enemy && card.HasMobilizeActive())
@@ -4276,9 +4364,9 @@ async Task enemySummonAsync()
     /// </summary>
     private void RefreshAllBeGuardianedStatus()
     {
-        foreach (var card in cardInPlaces.Where(x => x.getState() == CardState.placed && x.isHq != HQ.hq))
+        foreach (var card in cardInPlaces.Where(x => CardAlive(x) && x.getState() == CardState.placed && x.isHq != HQ.hq))
         {
-            if (card == null) continue;
+            if (!CardAlive(card)) continue;
             bool guarded = IsUnitProtectedByGuardian(card);
             card.SetBeGuardianed(guarded);
         }
@@ -4558,20 +4646,23 @@ async Task enemySummonAsync()
     }
 
     /// <summary>
-    /// 阵亡/弃置动画期间用的层级区间。**下限要高于场上卡（10），上限必须低于手牌（20）。**
+    /// 阵亡/弃置动画期间用的层级区间。
     ///
-    /// 从前这里是 `private int _discardZCounter = 50;`——从 50 起一路递增，
-    /// 于是弃牌动画整段都压在**手牌上面**：玩家正要点的牌被一张正在飞走的牌盖住。
+    /// 老板给的顺序是：**弃牌动画 &gt; 手牌 &gt; 移动动画 &gt; 场上卡**，
+    /// 所以这段区间要落在手牌（20）**上面**、悬停手牌（30）下面：
+    /// 弃牌动画盖过手牌没问题（动画马上飞走），但悬停的手牌仍要能被看到。
+    /// 从前这里从 50 起递增、整段压在手牌上面；后来改成 11..19（手牌下面），
+    /// 与老板要求的顺序相反。现在的区间是 [DiscardZBase, DiscardZMax] = [21, 29]。
     /// 卡牌层级的总约定见 `docs/NOTICE.md`。
     /// </summary>
-    private const int DiscardZBase = 11;
-    private const int DiscardZMax = 19;
+    private const int DiscardZBase = 21;
+    private const int DiscardZMax = 29;
 
     private int _discardZCounter = DiscardZBase;
 
     /// <summary>
     /// 取下一个弃置动画用的层级。超出区间就**封顶**——宁可几张同层，
-    /// 也不许因为"后弃的要在上面"而爬到手牌之上。
+    /// 也不许因为"后弃的要在上面"而爬到悬停手牌（30）之上。
     /// </summary>
     private int NextDiscardZIndex() => Math.Min(_discardZCounter++, DiscardZMax);
 
@@ -4614,17 +4705,15 @@ async Task enemySummonAsync()
         player1.AddCardToHand(cardMaganer.GetCard("血红的镰刀"));
     }
 
-        void OnButtonTest2Pressed()
+    /// <summary>
+    /// 战斗界面「卡组」按钮（场景里的 DeckButton，替代原来的「打开牌堆」文字按钮）：
+    /// 打开卡组查看器。与世界地图的「卡组」按钮用同一个入口，
+    /// `ShowDeckViewer` 负责关掉时把 CanvasLayer 一起清理。
+    /// </summary>
+    public void OnDeckButtonPressed()
     {
-        BattleStateManager.Deck = player1.ReadMyDeck();
-        BattleStateManager.battlefield = this;
-        // 以叠加方式加载卡组展示界面，CanvasLayer确保渲染在所有元素之上
-        var canvasLayer = new CanvasLayer();
-        canvasLayer.Layer = 1;
-        AddChild(canvasLayer);
-        var displayScene = ResourceLoader.Load<PackedScene>("res://bin/display_card.tscn");
-        var displayCard = displayScene.Instantiate();
-        canvasLayer.AddChild(displayCard);
+        var displayDeck = BattleStateManager.BuildDisplayDeck();
+        BattleStateManager.ShowDeckViewer(this, displayDeck);
     }
 
     /// <summary>
@@ -7148,6 +7237,9 @@ public class Player
     /// <param name="card"></param>
     public async Task AddCardToHand(cardBase_ card)
     {
+        // 战场/卡牌已经随场景切换释放时直接收手（同 DrawCard 的守卫）。
+        if (!FieldAlive() || !GodotObject.IsInstanceValid(card)) return;
+
         // 总部绝不能进手牌 —— **这里必须真的拦住，不能只喊一声**。
         //
         // 这是「场上卡 → 手牌卡」的唯一出口，而它下面的 `setState(CardState.inHand)`
@@ -7286,7 +7378,7 @@ public class Player
         PackedScene cardRes = ResourceLoader.Load<PackedScene>("res://bin/cardbase.tscn");
 
         // 首次加载：从deck.ini读取并持久化
-        var deckIniPath = "res://bin/deck.ini";
+        var deckIniPath = GameData.Resolve("res://bin/deck.ini");
         if (!Godot.FileAccess.FileExists(deckIniPath))
         {
             GD.PushError($"Deck INI file not found: {deckIniPath}");
@@ -7297,12 +7389,10 @@ public class Player
         string deckIniContent = file.GetAsText();
         file.Close();
 
-        var tempPath = OS.GetUserDataDir() + "/temp_deck.ini";
-        using (var writer = System.IO.File.CreateText(tempPath))
-            writer.Write(deckIniContent);
-
+        // 同上：内存解析，避免导出版写 user:// 被拒（BUGS #78）
         var deckIni = new IniFile();
-        deckIni.Load(tempPath);
+        using (var stream = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(deckIniContent)))
+            deckIni.Load(stream);
 
         if (!deckIni.HasSection("deck"))
         {
@@ -7471,8 +7561,16 @@ public class Player
 /// 我的回合抽卡! 抽卡 默认1张
 /// </summary>
 /// <param name="number"></param>
+    /// <summary>战场还活着才继续抽牌 / 刷新手牌：场景切换后这些异步链路仍可能跑到一半。</summary>
+    private bool FieldAlive() =>
+        battlefield != null && GodotObject.IsInstanceValid(battlefield) && battlefield.BattleAlive();
+
     public async Task DrawCard()
     {
+        // 战场已经切走（保存并退出 / 结算）时，抽牌链路要立刻停手，否则
+        // PlayDrawSound → StartEffect → AddChild 会撞上已释放的 battlefield_。
+        if (!FieldAlive()) return;
+
         if (deck.Count > 0)
         {
             var card = deck[0];
@@ -7489,6 +7587,7 @@ public class Player
             // 但别处（如换牌界面）可能把 Visible 设成 false，这里统一兜底恢复。
             card.Visible = true;
             await AddCardToHand(card);
+            if (!FieldAlive()) return;
             SetLastDrawnCards(new List<cardBase_> { card });
             await battlefield.TriggerFriendlyCardDrawn(card);
         }
@@ -7583,6 +7682,7 @@ public class Player
     /// </summary>
     public async Task DrawCardsWithName(string namePattern, int count)
     {
+        if (!FieldAlive()) return;
         lastDrawnCards.Clear();
         for (int i = 0; i < count; i++)
         {
@@ -7611,6 +7711,7 @@ public class Player
     /// </summary>
     public async Task DrawCardsWithType(string unitType, int count)
     {
+        if (!FieldAlive()) return;
         lastDrawnCards.Clear();
         if (Enum.TryParse<CardTypes>(unitType, out CardTypes targetType))
         {
@@ -7644,6 +7745,7 @@ public class Player
     /// <param name="count">抽取数量</param>
     public async Task DrawUnitCards(int count)
     {
+        if (!FieldAlive()) return;
         lastDrawnCards.Clear();
         for (int i = 0; i < count; i++)
         {

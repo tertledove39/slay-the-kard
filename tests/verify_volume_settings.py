@@ -24,8 +24,10 @@ def main():
         check(settings.count("min=0") == 4 and settings.count("max=100") == 4, "volume bounds are configurable"),
         # 滑条行的构建已抽到 bin/SettingRow.cs，设置界面与暂停菜单共用一份
         # （原先 `new HSlider` 直接写在 SettingsMenu 里，暂停菜单要用就只能抄一遍）。
-        check('item.Type == "float"' in menu
-              and "SettingRow.AddFloatSlider(list, item)" in menu
+        # 现在设置界面也改成「场景里摆好四根滑条 + 运行时代码绑定」，
+        # 外观仍走同一个 SettingRow.ApplySliderTheme。
+        check('SettingRow.ApplySliderTheme(slider)' in menu
+              and "Panel/VolumeRows/VolumeSlider" in menu
               and "new HSlider" in row and "new HSlider" not in menu,
               "settings menu builds numeric sliders (shared SettingRow)"),
         check("user://settings.cfg" in manager and "SaveUserValues" in manager, "settings persist in user storage"),

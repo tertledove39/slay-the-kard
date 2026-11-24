@@ -88,7 +88,10 @@ public partial class ResourceManager : Node
         if (textureCache.TryGetValue(path, out var tex))
             return tex;
 
-        if (!FileAccess.FileExists(path))
+        // 注意：导出后 .png/.ttf/.tscn 只以导入产物（.ctex/.scn）存在，
+        // `FileAccess.FileExists("res://xxx.png")` 在导出版里是 **false**，
+        // 但 `ResourceLoader.Exists` 会正确按导入资源判断。4.8 起这个差异尤其要小心。
+        if (!ResourceLoader.Exists(path))
             return null;
 
         tex = GD.Load<Texture2D>(path);
@@ -109,7 +112,8 @@ public partial class ResourceManager : Node
         if (sceneCache.TryGetValue(path, out var scene))
             return scene;
 
-        if (!FileAccess.FileExists(path))
+        // 场景也一样：导出后只有 .scn，FileAccess 看不到 .tscn（见 GetTexture 的注释）。
+        if (!ResourceLoader.Exists(path))
             return null;
 
         scene = ResourceLoader.Load<PackedScene>(path);
@@ -159,7 +163,8 @@ public partial class ResourceManager : Node
         if (fontCache.TryGetValue(path, out var font))
             return font;
 
-        if (!FileAccess.FileExists(path))
+        // 字体同样属于导入资源（.ttf → 导入后的字体资源）。
+        if (!ResourceLoader.Exists(path))
             return null;
 
         font = GD.Load<FontFile>(path);

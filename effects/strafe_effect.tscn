@@ -1,15 +1,14 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://dpmll4ac3y30c"]
 
-[ext_resource type="Script" path="res://core_logic/AirStrikeEffect.cs" id="1"]
+[ext_resource type="Script" uid="uid://cthol7lx50r8y" path="res://core_logic/AirStrikeEffect.cs" id="1"]
 
-[node name="StrafeEffect" type="Control"]
+[node name="StrafeEffect" type="Control" unique_id=243793042]
 layout_mode = 3
 anchors_preset = 0
 mouse_filter = 2
 script = ExtResource("1")
-; 起飞的同时打出去的是**子弹**而不是航弹（"bullet" 是 EffectRegistry 里的键）
 StrikeEffectName = "bullet"
 SwaySecondsPerCycle = 0.5
 
-[node name="Sfx" type="AudioStreamPlayer" parent="."]
+[node name="Sfx" type="AudioStreamPlayer" parent="." unique_id=2084340587]
 bus = &"SFX"

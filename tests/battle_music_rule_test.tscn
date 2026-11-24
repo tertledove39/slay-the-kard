@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://bie5a7j8edsrm"]
+
+[ext_resource type="Script" uid="uid://evk4f6ewqd7a" path="res://tests/BattleMusicRuleTest.cs" id="1"]
+
+[node name="BattleMusicRuleTest" type="Node" unique_id=34462081]
+script = ExtResource("1")

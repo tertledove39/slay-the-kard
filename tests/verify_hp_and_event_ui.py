@@ -119,8 +119,8 @@ def main():
     results.append(check('[node name="heartPic" type="Sprite2D"' in world_tscn
                          and '[node name="hpNum" type="Label"' in world_tscn,
                          "worldMap.tscn 里有 heartPic / hpNum 节点"))
-    results.append(check('[node name="BackButton" type="Button"' in mission_tscn,
-                         "chooseMission.tscn 里有 BackButton 节点"))
+    results.append(check('[node name="BackButton" type="TextureButton"' in mission_tscn,
+                         "chooseMission.tscn 的 BackButton 是 返回.png 图标按钮"))
     results.append(check('[node name="BuyHp" type="Button"' in store_tscn,
                          "store.tscn 里有 BuyHp 节点"))
     results.append(check('[node name="Retreat" type="Control"' in panel_tscn

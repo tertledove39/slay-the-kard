@@ -36,10 +36,14 @@ def check(condition, message):
 
 
 def parse_buttons(text):
-    """解析 worldMap.tscn 中的区域按钮，返回 {区域名: (left, top, right, bottom)}"""
+    """解析 worldMap.tscn 中的区域按钮，返回 {区域名: (left, top, right, bottom)}
+
+    节点头里可能带 `unique_id=...`（Godot 存盘时会加），所以 `parent="."` 后面
+    不能写死 `]`，要用 `[^\]]*` 吃掉其余属性。
+    """
     buttons = {}
     pattern = re.compile(
-        r'\[node name="(area\d+)" type="TextureButton" parent="\."\](.*?)(?=\n\[node|\Z)',
+        r'\[node name="(area\d+)" type="TextureButton" parent="\."[^\]]*\](.*?)(?=\n\[node|\Z)',
         re.S,
     )
     for match in pattern.finditer(text):

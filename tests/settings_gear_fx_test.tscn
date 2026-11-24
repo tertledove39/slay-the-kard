@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://cqnmsryvf3ax2"]
+
+[ext_resource type="Script" uid="uid://banactqvode7i" path="res://tests/SettingsGearFxTest.cs" id="1"]
+
+[node name="SettingsGearFxTest" type="Node" unique_id=1952857262]
+script = ExtResource("1")

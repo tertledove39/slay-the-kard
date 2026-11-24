@@ -18,7 +18,7 @@
 | API | 返回值 | 说明 |
 |-----|--------|------|
 | `PlaySlot(string slot)` | `void` | 请求按`configs/music.ini`中的槽位名播放背景音乐。**不会掐断当前曲目**：正在播放时只入队，等这首自然播完再切；相同槽位重复请求会撤销排队 |
-| `PlayBattleSlot(string enemyPreset)` | `void` | 战斗BGM入口：优先`battleBGM_<预设名>`槽位，未配置时回退到`BattleSlot`（`"battle"`） |
+| `PlayBattleSlot(string enemyPreset)` | `void` | 战斗BGM入口：本关在 `music.ini` 里标了 `battleBGM_<关卡id>` 就**立刻**切过去；没标则**保持当前音乐、不切歌**（不再回退到 `BattleSlot`） |
 | `HasSlot(string slot)` | `bool` | 槽位是否配置了至少一首曲目 |
 | `StopMusic()` | `void` | 停止当前BGM |
 | `SetVolumeDb(float db)` | `void` | 设置全局BGM音量 |

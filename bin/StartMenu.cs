@@ -9,11 +9,68 @@ public partial class StartMenu : Control
     private const string WorldMapPath = "res://bin/worldMap.tscn";
     private const string SettingsPath = "res://bin/settings_menu.tscn";
     private const float HoverScale = 1.08f;
+    private const float HoverBrightness = 1.2f;   // 悬停亮度
     private const float HoverDuration = 0.12f;
+
+    /// <summary>鸣谢文字从屏幕下方滚到上方并消失所用的秒数（老板要「快速」）。</summary>
+    private const float CreditsRollSeconds = 3.2f;
+
+    private Tween _creditsTween;
+
+    /// <summary>鸣谢：文字快速从屏幕下方滚过，滚完自动消失（再点一次 / ESC 可提前关）。</summary>
     public void _on_credits_pressed()
     {
-        var credits = GetNode<Label>("CreditsPanel");
-        credits.Visible = !credits.Visible;
+        var credits = GetNodeOrNull<Control>("CreditsPanel");
+        if (credits == null) return;
+        if (credits.Visible)
+        {
+            CloseCredits();
+            return;
+        }
+        ShowCreditsRoll();
+    }
+
+    /// <summary>
+    /// 让整段鸣谢文字从屏幕下沿滚到上沿：先按文字实际高度摆到屏幕下方，
+    /// 再用补间把它移到 `-文字高度` 的位置；滚完调 <see cref="CloseCredits"/> 收起。
+    /// </summary>
+    private void ShowCreditsRoll()
+    {
+        var panel = GetNodeOrNull<Control>("CreditsPanel");
+        var clip = GetNodeOrNull<Control>("CreditsPanel/RollClip");
+        var text = GetNodeOrNull<Label>("CreditsPanel/RollClip/CreditsText");
+        if (panel == null || clip == null || text == null) return;
+
+        panel.Visible = true;
+        if (_creditsTween != null && _creditsTween.IsValid()) _creditsTween.Kill();
+
+        float height = text.GetCombinedMinimumSize().Y;
+        text.Size = new Vector2(900f, height);
+        text.Position = new Vector2((clip.Size.X - 900f) / 2f, clip.Size.Y);
+
+        _creditsTween = CreateTween();
+        _creditsTween.SetTrans(Tween.TransitionType.Linear);
+        _creditsTween.TweenProperty(text, "position:y", -height, CreditsRollSeconds);
+        _creditsTween.Finished += CloseCredits;
+    }
+
+    private void CloseCredits()
+    {
+        if (_creditsTween != null && _creditsTween.IsValid()) _creditsTween.Kill();
+        _creditsTween = null;
+        var credits = GetNodeOrNull<Control>("CreditsPanel");
+        if (credits != null) credits.Visible = false;
+    }
+
+    public override void _Input(InputEvent @event)
+    {
+        var credits = GetNodeOrNull<Control>("CreditsPanel");
+        if (credits == null || !credits.Visible) return;
+        if (@event is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.Escape)
+        {
+            CloseCredits();
+            GetViewport().SetInputAsHandled();
+        }
     }
 
     public void _on_settings_pressed()
@@ -75,6 +132,9 @@ public partial class StartMenu : Control
         ConnectHover("Menu/Settings");
         ConnectHover("Menu/Credits");
 
+        // 「开始」悬停时额外提亮 10%（直接乘 modulate，见 AddStartHoverBrightness）
+        AddStartHoverBrightness();
+
         // 主菜单四个按钮都响按键音
         UiClickSound.AttachAll(this);
 
@@ -83,17 +143,41 @@ public partial class StartMenu : Control
 
     }
 
+    /// <summary>
+    /// 「开始」按钮悬停时亮度 +10%：直接把按钮自己的 modulate 乘 1.1，离开时还原。
+    /// 场景里给「开始」调过暗红 tint，乘 1.1 看得出变亮；不需要额外 shader。
+    /// </summary>
+    private void AddStartHoverBrightness()
+    {
+        var start = GetNodeOrNull<Control>("Menu/Start");
+        if (start == null) return;
+
+        Color baseColor = start.Modulate;
+        start.MouseEntered += () => start.Modulate = ScaleRgb(baseColor, HoverBrightness);
+        start.MouseExited += () => start.Modulate = baseColor;
+    }
+
+    /// <summary>每个颜色通道乘系数并封顶到 1（modulate 是 0..1）。</summary>
+    private static Color ScaleRgb(Color color, float factor) => new Color(
+        Mathf.Min(color.R * factor, 1f),
+        Mathf.Min(color.G * factor, 1f),
+        Mathf.Min(color.B * factor, 1f),
+        color.A);
+
     private void ConnectHover(string path)
     {
-        var button = GetNode<Button>(path);
+        // 「开始」现在换成 出发.png 的 TextureButton，所以按 Control 取——
+        // Button 与 TextureButton 都能走同一套悬停缩放。
+        var button = GetNode<Control>(path);
         button.MouseEntered += () => AnimateButton(button, HoverScale);
         button.MouseExited += () => AnimateButton(button, 1f);
     }
 
-    private static void AnimateButton(Button button, float scale)
+    private static void AnimateButton(Control button, float scale)
     {
         button.PivotOffset = button.Size / 2f;
         var tween = button.CreateTween();
-        tween.TweenProperty(button, "scale", Vector2.One * scale, HoverDuration);
+        tween.SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut)
+        .TweenProperty(button, "scale", Vector2.One * scale, HoverDuration);
     }
 }

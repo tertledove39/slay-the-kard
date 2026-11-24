@@ -1,15 +1,14 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3 uid="uid://d0l33aq8a366r"]
 
-[ext_resource type="Script" path="res://core_ui/GameDialogueBalloon.cs" id="1"]
-[ext_resource type="PackedScene" path="res://addons/dialogue_manager/example_balloon/example_balloon.tscn" id="2"]
-[ext_resource type="Texture2D" path="res://assest/normal.png" id="3"]
+[ext_resource type="Script" uid="uid://blx385fv6gy1k" path="res://core_ui/GameDialogueBalloon.cs" id="1"]
+[ext_resource type="PackedScene" uid="uid://73jm5qjy52vq" path="res://addons/dialogue_manager/example_balloon/example_balloon.tscn" id="2"]
+[ext_resource type="Texture2D" uid="uid://cbbkvpt87dp3x" path="res://assest/normal.png" id="3"]
 
-[node name="GameDialogueBalloon" type="CanvasLayer"]
+[node name="GameDialogueBalloon" type="CanvasLayer" unique_id=795174286]
 layer = 100
 script = ExtResource("1")
 
-[node name="Portrait" type="TextureRect" parent="."]
-offset_left = 0.0
+[node name="Portrait" type="TextureRect" parent="." unique_id=706574866]
 offset_top = 240.0
 offset_right = 420.0
 offset_bottom = 680.0
@@ -18,4 +17,4 @@ texture = ExtResource("3")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ExampleBalloon" parent="." instance=ExtResource("2")]
+[node name="ExampleBalloon" parent="." unique_id=1844174798 instance=ExtResource("2")]

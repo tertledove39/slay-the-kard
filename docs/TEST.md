@@ -61,7 +61,7 @@
 
 - 冒烟测试：`MusicManager`已注册为autoload并暴露`Instance`、`PlaySlot`、`StopMusic`、`SetVolumeDb`；`configs/music.ini`含`start_menu`、`world_map`、`battle`三个基础槽位。
 - 基本验证（一槽多曲）：槽位值以`string[]`存储，逗号分隔且忽略空项与两侧空格；随机源为常驻`Random`实例。`PickPath`在单曲时直接返回、多曲时随机抽取，抽中正在播放的那首时用非零随机偏移绕开。
-- 基本验证（战斗专属BGM）：`battleBGM_`前缀与`battle`回退槽位为具名常量；`PlayBattleSlot`在专属槽位未配置时回退；`battlefield_`以`BattleStateManager.ResolveEnemyPreset()`请求BGM且不再写死`PlaySlot("battle")`；`berlin`字面量只在`DefaultEnemyPreset`常量定义处出现一次。
+- 基本验证（战斗专属BGM）：`battleBGM_`前缀为具名常量；`PlayBattleSlot`在**没标记**本关音乐时**不切歌**（保持当前音乐，不回退`battle`），有标记时立刻切；`battlefield_`以`BattleStateManager.ResolveEnemyPreset()`请求BGM且不再写死`PlaySlot("battle")`；任意关卡的 id（`AreaPool.ini`的`enemyN`/`boss`）都能匹配`enemyTurn.ini`的 section，所以任意关卡都可以用 `battleBGM_<关卡id>` 标记本关音乐；`berlin`字面量只在`DefaultEnemyPreset`常量定义处出现一次。
 - 基本验证（播完再切）：`_Ready`订阅`AudioStreamPlayer.Finished`；`PlaySlot`体内**不得出现任何`player.Play()`**，换曲时机完全交给曲末回调；不同槽位只记入`pendingSlot`；当前无曲目在播时立即起播；切回正在播放的槽位时撤销排队。曲末回调优先切到排队槽位、无排队则留在当前槽位续播，并消费掉队列。
 - 基本验证（内建循环）：`DisableBuiltinLoop`对MP3/OGG/WAV三种格式关闭内建循环并在起播前调用；源码中不得再出现任何开启内建循环的写法——内建循环下曲目永不结束，`Finished`不触发，「播完再切」就无从实现。
 - 边界白盒测试：槽位名忽略大小写；空值槽位不进入槽位表；换槽位抽到同一首不重播；资源加载失败记录带时间与代码位置的警告并退回当前槽位续播（退回带槽位相等判断，递归深度最多两层）；播放日志含时间与代码位置；`StopMusic`一并清空排队。
@@ -130,8 +130,9 @@
 - 意图面板按每条行动的`icon`元数据加载`normalUnit`、`bigUnit`、`heal`、`damage`或`upgrade`。
 - 图标缺失或名称未知时回退到`boss`，不再为所有行动硬编码同一图标。
 - **一行多行动各自成行**：渲染时按顶层逗号拆开行动行（复用`SplitEffectString`），每个带`description`的段各出一行、各用各的图标。旧实现在整行上做`LastIndexOf('[')`，只认最后一个元数据块——布良斯克`t1`的「部署第1步兵团」就是这样被静默吞掉的，界面上看不出敌人还部署了单位。断言覆盖：渲染路径不得再出现`LastIndexOf`；对`enemyTurn.ini`全部行动行做行为验证，确认没有任何描述被丢掉、且单块行不会重复出行。
-- 面板高度固定 300×400（约 5 行可见），而`ADD:`队列会随回合无限累积——`MamayevKurgan`与`berlin_final_battle`的峰值分别达到 13 行与 11 行，超出部分原本会画到面板底色之外、叠在战场上。行动列表现挂在`ScrollContainer`下（横向滚动禁用、列表`SizeFlagsHorizontal=ExpandFill`撑满宽度、列表`MouseFilter=Ignore`以保证滚轮能传到滚动容器），超出部分收进面板内纵向滚动。
-- **纵向不显示滚动条**：纵向 `ScrollMode` 取 `ShowNever`，不是 `Disabled`。两者都能让滚动条消失，但 `Disabled` 会**连滚动一并禁掉**，高行数关卡的行会重新画到面板外——所以测试除了断言取值为 `ShowNever`，还额外断言纵向**不得**为 `Disabled`。`ShowNever` 保留滚轮滚动，同时收回滚动条占去的约 12px 宽度给 220px 的描述文本。
+- **布局全在 tscn 里**：面板是 `bin/enemy_intent_panel.tscn`（底板 + `ScrollContainer` + `Scroll/Rows`），每条意图行是 `bin/enemy_intent_row.tscn`；代码（`CreateEnemyIntentPanel` / `AddEnemyIntentRow`）只实例化场景、填图标与文本，不再用 `new Label()` 之类的代码拼控件。
+- **描述不再被截断**：行里的 Label 用 `autowrap_mode = WORD_SMART` + `SizeFlagsHorizontal = ExpandFill`，长文本自动换行、行高随之变高（旧实现是固定 220px 宽的 Label，超出直接切掉）。面板高度固定 300×400（约 5 行可见），而`ADD:`队列会随回合无限累积——`MamayevKurgan`与`berlin_final_battle`的峰值分别达到 13 行与 11 行，超出部分收进面板内纵向滚动。
+- **纵向不显示滚动条**：纵向 `ScrollMode` 取 `ShowNever`，不是 `Disabled`。两者都能让滚动条消失，但 `Disabled` 会**连滚动一并禁掉**，高行数关卡的行会重新画到面板外——所以测试除了断言取值为 `ShowNever`，还额外断言纵向**不得**为 `Disabled`。`ShowNever` 保留滚轮滚动，同时收回滚动条占去的约 12px 宽度。
 
 ## 卡牌效果脚本静态校验
 
@@ -682,12 +683,19 @@ GetCardBeingAddToHand  → battlefield_.lastCardAddedToHand
   `TopZIndex = 200`**——场景值优先于 C# 默认值，那段时间它当然压住手牌。
   现在默认值改成 **12**（场上 10 与手牌 20 之间），并在 `NOTICE.md` 记下这个坑。
 - **`_discardZCounter = 50`** 是**确实**会压住手牌的：阵亡/弃置动画的层级从 50 起
-  一路自增，50 > 20。现在改成 `[DiscardZBase(11), DiscardZMax(19)]` 区间取号并**封顶**
-  （宁可几张同层，也不许爬到手牌之上），每批弃置前 `ResetDiscardZCounter()`。
+  一路自增，50 > 20。曾改成 `[11, 19]`（手牌下面），但老板要的顺序是
+  **弃牌动画 > 手牌 > 移动动画 > 场上卡**，所以现在是 `[21, 29]`（压在手牌 20 上面、
+  悬停手牌 30 下面）区间取号并**封顶**，每批弃置前 `ResetDiscardZCounter()`。
 
-新增 `tests/verify_card_layering.py`（18 条）专门钉这条链子：抬起卡与弃置动画的层级
-都必须落在 10 与 20 之间；递增必须封顶；两条弃置路径走同一个取号函数。
-`NOTICE.md` 里补了完整的层级表和那条唯一不变式。
+另外修了「手牌沉到场上单位下面」：`SetHover(false)` / `ResetVisualsInstant()` 曾把
+`ZIndex` 写死成 10，手牌悬停移出后就掉到和场上卡同层，再按子节点顺序排就沉下去了。
+现在按 `state == inHand` 回到手牌层 20（常量 `cardBase_.ZIndexHand` / `ZIndexField`）。
+
+新增 `tests/verify_card_layering.py`（32 条）专门钉这条链子：层级常量化、手牌 > 场上、
+移动中的卡（15）在场上与手牌之间、弃牌动画在 21..29、悬停结束不回退；
+真跑 `tests/hand_layering_test.tscn` 在实机里读手牌与总部的 `ZIndex`，并验证
+`SetHover(false)` 与一次弃牌动画之后的层级。
+`NOTICE.md` 里补了完整的层级表和老板要求的顺序。
 
 **② 炮弹发射得太晚。** airstrike 的投弹原来挂在 `StayAsync`——要等起飞那整整一秒演完
 才开始投。`FlyingEffect` 新增 `DuringRiseAsync` 钩子（与起飞**并行**，父类用 `WhenAll`
@@ -1900,6 +1908,10 @@ shader 版能看到透视，代价是引 GLSL、还得赌它不会因为编译�
 - 场景里 name 的那份仍然是 `outline_size = 2` + 黑色描边（就是要保住的东西）
 - 临时测量标签照旧 `new` + `QueueFree`
 
+> **后续（2026-11-13）**：老板要求去掉卡名/描述的自动缩放字号，
+> `AdjustFontSizeToFit` 等四个函数已删除，卡名字号固定用场景里的 `font_size = 23`；
+> 本测试已改成守「这些函数不再被加回来 + 场景里的卡名外观仍在」。
+
 ---
 
 ## 第三十三轮：死亡检查的闸门被关死（BUGS #68）
@@ -2187,3 +2199,88 @@ shader 版能看到透视，代价是引 GLSL、还得赌它不会因为编译�
 **一旦触发就每回合重复扣总部的血**。日志实证：`moscow_battle` 只有 `t1/t3/t6/t12`，
 `t1` 是 `ADD:` 形式，它在第 1、2、3 回合各跑了一次，敌人单位从 `Found 2` → `Found 3` → `Found 4`。
 如果本意是「只打一次」，要把 `ADD:` 去掉。这不是 bug，是关卡配置的用法问题。
+
+## 场景切走后的异步链路（ObjectDisposedException）
+
+老板日志里三条 `ObjectDisposedException`（`StartEffect → AddChild`、
+`UpdateMoveableLight → Sprite2D.Visible`）都发生在回合切换的异步链路上：
+跑到一半按「保存并退出 / 认输 / 结算」切走战斗场景，`await` 之后仍会继续执行。
+
+修法是每个入口先问「还活着吗」：`BattleAlive()`（战场）、`CardAlive(card)`（卡）、
+`FieldAlive()`（`Player` 抽牌链路）、`IsInstanceValid(moveableLight)`（指示灯）。
+`RunTurnTransitionAsync` / `EnemyTurnAsync` 每个 `await` 之后都挡一次，遍历场上卡的过滤条件
+统一加 `CardAlive`。
+
+真跑回归：`tests/async_dispose_guard_test.tscn`
+
+    godot --headless --path . res://tests/async_dispose_guard_test.tscn
+
+它真的把战场释放掉，再调 `StartEffect` / `RefreshEnemyIntentPanel`，断言：
+释放前 `BattleAlive()` 为 true、释放后为 false、两个入口都安全返回 false / 不抛异常。
+
+## 手牌层级：弃牌动画 > 手牌 > 移动动画 > 场上卡
+
+老板实机反馈「手牌在场上单位的下方」——根因是 `SetHover(false)` / `ResetVisualsInstant()`
+把 `ZIndex` 写死成 10，手牌悬停移出后掉到和场上卡同层，再按子节点顺序排就沉到下面了。
+
+现在的层级（`docs/NOTICE.md` 有完整表）：
+
+| 层 | 数字 |
+|---|---|
+| 场上卡 | 10（`cardBase_.ZIndexField`） |
+| 飞掠抬起的卡 | 12（`FlyingEffect.TopZIndex`） |
+| 移动中的卡 | 15（`cardBase_.ZIndexMoving`） |
+| 手牌 | 20（`cardBase_.ZIndexHand`） |
+| 弃牌动画 | 21..29（`DiscardZBase`..`DiscardZMax`） |
+| 悬停手牌 | 30 |
+
+真跑回归：`tests/hand_layering_test.tscn`
+
+    godot --headless --path . res://tests/hand_layering_test.tscn
+
+它起一场奥尔沙战斗、自动点掉换牌界面，然后断言：5 张手牌全在 20、总部在 10、
+手牌压在场上的卡上面、`SetHover(false)` 之后手牌仍在 20、悬停的手牌在 30、
+悬停空转（视觉状态没变）也补回 30、刚部署的单位落回 10 且不压手牌、
+一次弃牌动画的层级在 21..29。`verify_card_layering.py` 同步加到 34 条。
+
+## 主菜单设置界面 / 鸣谢滚动菜单
+
+**设置界面与游戏内一致**：`bin/settings_menu.tscn` 直接复用 `assest/设置_背景.png` 便签，
+面板位置照搬暂停菜单（300,95 / 1000x710），四根音量滑条坐标也一字不差
+（260, 386/440/493/543），外观仍走 `SettingRow.ApplySliderTheme`（导轨 + 游标）。
+两个开关（允许屏幕震动 / 允许卡牌悬浮动画）放在便签右侧空白处，用 `modulate`
+压成墨色（`CheckButton` 的绘制不吃 `font_color` 覆盖，实测过）。返回用 `返回.png`
+的 TextureButton，位置也照搬暂停面板的返回箭头。
+
+**鸣谢改成滚动过场**：`CreditsPanel` 里是压暗层 + `RollClip`（`clip_contents`）+
+一段 `Label`。点「鸣谢」后文字从屏幕下沿以 3.2 秒匀速滚到上沿，滚完自动隐藏；
+ESC 可提前关闭，再点一次「鸣谢」也关。名单：一般般好焰尾、帅气的齐哥、躺平等死、
+前线基地/wag生态圈/音谷神社群友。
+
+回归：`verify_start_menu_settings.py`（37 条）新增了
+「设置界面复用便签 / 面板与暂停菜单同坐标 / 四根滑条 / 两个开关 / 返回走 UiButtonFx」、
+「鸣谢是 ScrollContainer + 滚动条常显 + 名单逐行在场景里 + 返回/ESC/回顶部」等断言；
+`verify_volume_settings.py` 与 `verify_save_load.py` 同步改成「运行时绑定场景滑条」的新写法。
+
+## 导出发布：ini 必须散装、可改
+
+老板要求玩家能改 ini，所以 **ini 不能打进 pck**（pck 会优先命中，玩家改 exe
+旁边的同名文件不会生效）。发布用：
+
+```powershell
+.\tools\package_release.ps1 -OutDir release
+```
+
+脚本会把 exe、pck、`data_road_to_berlin_windows_x86_64/` 和 8 个 ini
+（`bin/`、`cards/`、`configs/` 结构）整理到一起，并写《数据修改说明.txt》。
+
+验证分两层：
+
+1. `release\柏林之路.exe --headless --quit-after 300` 应输出
+   `MusicManager.cs: PlaySlot(start_menu) -> ...`（music.ini 从散装文件读到）；
+2. `tests/export_data_smoke_test.tscn` 逐个检查 8 个 ini 的
+   `FileAccess.FileExists/Open`——在真正的导出环境里跑过：没有散装 ini 时
+   8 个全 FAIL，补上后 8 个全 PASS。
+
+静态回归：`tests/verify_export_packaging.py`（include_filter 不含 ini、
+打包脚本覆盖 8 个文件、EXPORT.md 写明玩家可改）。

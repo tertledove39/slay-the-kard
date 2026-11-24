@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://f2hqbf46ib7s"]
+
+[ext_resource type="Script" uid="uid://cufk8qmqnli52" path="res://tests/HandLayeringTest.cs" id="1"]
+
+[node name="HandLayeringTest" type="Node" unique_id=1929360159]
+script = ExtResource("1")

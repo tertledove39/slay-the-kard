@@ -1,12 +1,19 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+data_road_to_berlin_windows_x86_64/
+docs/制作计划.xlsx
+release/
+
 
 # Godot 导出产物（体积过大，不入库）
 testGame.exe
 testGame.exe.truncated
 testGame.pck
 testGame.tmp
+柏林之路.exe
+柏林之路.console.exe
+柏林之路.pck
 
 # Office 打开文件时生成的临时锁文件（被占用时会导致 git add 失败）
 ~$*

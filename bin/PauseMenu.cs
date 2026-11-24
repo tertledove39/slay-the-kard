@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 /// </summary>
 public sealed class PauseAction
 {
-    /// <summary>按钮上的字，如「认输」「放弃」「保存并退出」。</summary>
+    /// <summary>动作的名字（如「认输」「放弃」「保存并退出」）。新面板用图片，它落到按钮 tooltip 上。</summary>
     public string Text { get; init; }
 
     /// <summary>按下后干什么。要切场景就自己 await。</summary>
@@ -19,7 +19,11 @@ public sealed class PauseAction
 }
 
 /// <summary>
-/// 暂停菜单：**音量 + 两个可配置动作**。
+/// 设置 / 暂停面板：**音量 + 两个可配置动作 + 返回**。
+///
+/// 场景 `bin/pause_menu.tscn` 按老板的手绘参考图摆好：木板背景、标题「设置」、
+/// 左侧四行音量、右侧「放弃」印章 /「保存并退出」/ 返回箭头。
+/// 打开时面板**从屏幕下方飞入**，关闭时**滑回屏幕下方**并淡出，播完才释放（见 PlayFlyIn / StartExit）。
 ///
 /// 两个界面共用一个场景，差别只在调用方传进来的两个 <see cref="PauseAction"/>：
 ///
@@ -28,10 +32,9 @@ public sealed class PauseAction
 /// | 战斗（`battlefield_`） | **认输**（玩家总部防御归零，走既有失败流程） | **保存并退出** |
 /// | 世界地图（`WorldMap`） | **放弃**（删档 + 重置进度 + 回主菜单） | **保存并退出** |
 ///
-/// 音量直接用 `SettingsManager` 的四个 `float` 项，改完**立即生效并落盘**，
-/// 行构建与设置界面共用 `bin/SettingRow.cs`。
-///
-/// 打开方式由调用方决定（ESC 或左上角按钮），菜单只负责「显示、关掉、把结果告诉调用方」。
+/// 音量滑条直接摆在场景里（`Panel/VolumeRows/VolumeSlider1..4`），运行时绑到 `SettingsManager`，
+/// 与主菜单设置界面共用同一份滑块外观（`SettingRow.ApplySliderTheme`：导轨 + 游标）。
+/// 按钮反馈统一走 `UiButtonFx`（悬停 1.05x / 按下 0.95x；这里不旋转）。
 /// </summary>
 public partial class PauseMenu : CanvasLayer
 {
@@ -39,8 +42,24 @@ public partial class PauseMenu : CanvasLayer
     private const int OverlayLayer = 10;
 
     private const string ScenePath = "res://bin/pause_menu.tscn";
-    private const float HoverScale = 1.08f;
-    private const float HoverDuration = 0.12f;
+
+    /// <summary>飞入距离：面板从下方这么多像素处滑到静止位置（足够整块面板藏到屏幕外）。</summary>
+    private const float FlyInDistance = 1000f;
+
+    /// <summary>飞入时长（秒）。</summary>
+    private const float FlyInSeconds = 0.45f;
+
+    /// <summary>出场时长（秒）：面板滑回屏幕下方。</summary>
+    private const float ExitSeconds = 0.3f;
+
+    /// <summary>背景压暗的淡出时长（秒）。</summary>
+    private const float ExitDimSeconds = 0.18f;
+
+    /// <summary>背景压暗的淡入时长（秒）。</summary>
+    private const float DimFadeSeconds = 0.2f;
+
+    /// <summary>面板的静止位置（场景里摆的位置），进出场都以它为基准。</summary>
+    private Vector2 _restPosition;
 
     private PauseAction _action1;
     private PauseAction _action2;
@@ -48,6 +67,9 @@ public partial class PauseMenu : CanvasLayer
 
     /// <summary>二次确认框开着。此时 ESC 归对话框管，菜单不能抢。</summary>
     private bool _confirming;
+
+    /// <summary>已经调过 Close()（防止动作 + ESC 之类重复走关闭流程）。</summary>
+    private bool _closing;
 
     /// <summary>当前有没有菜单开着。调用方据此忽略其它输入（战斗中尤其重要）。</summary>
     public static bool IsOpen { get; private set; }
@@ -76,31 +98,25 @@ public partial class PauseMenu : CanvasLayer
         return menu;
     }
 
-    /// <summary>关掉菜单（动作按钮里、或外面按 ESC 时调）。</summary>
-    public void Close()
-    {
-        if (!IsOpen) return;
-        IsOpen = false;
-        _onClosed?.Invoke();
-        _onClosed = null;
-        QueueFree();
-    }
+    /// <summary>
+    /// 关掉菜单（动作按钮里、或外面按 ESC 时调）：先播**出场动画**（面板滑回屏幕下方 + 背景淡出），
+    /// 播完才释放、才通知调用方。
+    /// </summary>
+    public void Close() => StartExit(null);
 
     public override void _Ready()
     {
         Layer = OverlayLayer;
 
         BuildVolumeRows();
-
-        var buttons = GetNode<VBoxContainer>("Panel/Margin/Rows/Actions");
-        AddActionButton(buttons, _action1);
-        AddActionButton(buttons, _action2);
-        AddActionButton(buttons, new PauseAction { Text = "返回游戏", OnPressed = () => { Close(); return Task.CompletedTask; } });
+        WireButtons();
+        UiClickSound.AttachAll(this);
+        PlayFlyIn();
     }
 
     public override void _Input(InputEvent @event)
     {
-        if (_confirming) return;   // 确认框开着时 ESC 是「取消」，不是「关菜单」
+        if (_confirming || _closing) return;   // 确认框开着 / 正在出场：ESC 都不归菜单
         if (@event is not InputEventKey key || !key.Pressed || key.Echo) return;
 
         if (key.Keycode == Key.Escape)
@@ -112,38 +128,78 @@ public partial class PauseMenu : CanvasLayer
         }
     }
 
+    /// <summary>
+    /// 音量滑条：四行标签画在背景图里，滑条本身**摆在场景**（`Panel/VolumeRows/VolumeSlider1..4`，
+    /// 编辑器里能看见），这里把它们依次绑到 `SettingsManager` 的四个 float 项上，
+    /// 并套上导轨 / 游标外观（与主菜单设置界面共用 `SettingRow.ApplySliderTheme`）。
+    /// </summary>
     private void BuildVolumeRows()
     {
-        var list = GetNode<VBoxContainer>("Panel/Margin/Rows/VolumeRows");
+        var container = GetNodeOrNull<Control>("Panel/VolumeRows");
+        if (container == null) return;
+
+        var sliders = new System.Collections.Generic.List<HSlider>();
+        foreach (Node child in container.GetChildren())
+        {
+            if (child is HSlider slider) sliders.Add(slider);
+        }
+
+        int index = 0;
         foreach (SettingItem item in SettingsManager.Items)
         {
-            if (item.Type == "float") SettingRow.AddFloatSlider(list, item);
+            if (item.Type != "float") continue;
+            if (index >= sliders.Count) break;
+
+            HSlider slider = sliders[index++];
+            slider.MinValue = item.MinValue;
+            slider.MaxValue = item.MaxValue;
+            slider.Step = item.Step;
+            slider.Value = SettingsManager.GetFloat(item.Key);
+            slider.ValueChanged += value => SettingsManager.SetFloat(item.Key, (float)value);
+            SettingRow.ApplySliderTheme(slider);
         }
     }
 
-    private void AddActionButton(VBoxContainer list, PauseAction action)
+    /// <summary>把场景里的三个图片按钮接到调用方给的动作 / 关闭上。</summary>
+    private void WireButtons()
     {
-        if (action == null) return;
+        WireActionButton(GetNodeOrNull<TextureButton>("Panel/AbandonButton"), _action1);
+        WireActionButton(GetNodeOrNull<TextureButton>("Panel/SaveQuitButton"), _action2);
 
-        var button = new Button { Text = action.Text, CustomMinimumSize = new Vector2(540, 52) };
-        button.AddThemeFontSizeOverride("font_size", 24);
+        var back = GetNodeOrNull<TextureButton>("Panel/BackButton");
+        if (back != null)
+        {
+            back.Pressed += Close;
+            back.TooltipText = "返回游戏";
+            UiButtonFx.Attach(back, spinOnPress: false);
+        }
+    }
+
+    private void WireActionButton(TextureButton button, PauseAction action)
+    {
+        if (button == null) return;
+        if (action == null)
+        {
+            button.Visible = false;
+            return;
+        }
+
+        // 新面板用图片表达「认输/放弃」「保存并退出」，动作名只作 tooltip。
+        button.TooltipText = action.Text;
         button.Pressed += () => _ = RunActionAsync(action);
-        button.MouseEntered += () => AnimateButton(button, HoverScale);
-        button.MouseExited += () => AnimateButton(button, 1f);
-        UiClickSound.Attach(button);
-        list.AddChild(button);
+        UiButtonFx.Attach(button, spinOnPress: false);
     }
 
     private async Task RunActionAsync(PauseAction action)
     {
+        if (_closing) return;
+
         // 「认输/放弃」这类不可逆动作要二次确认。确认框就是**这一个**菜单的一个状态，
         // 不再另开一层暂停菜单。
         if (!string.IsNullOrWhiteSpace(action.ConfirmText) && !await ConfirmAsync(action.ConfirmText)) return;
 
-        // 先关菜单再跑动作：动作多半要切场景，而菜单是当前场景的子节点。
-        Func<Task> after = action.OnPressed;
-        Close();
-        if (after != null) await after();
+        // 先播出场动画，播完再跑动作：动作多半要切场景，而菜单是当前场景的子节点。
+        StartExit(action.OnPressed);
     }
 
     /// <summary>二次确认。实现在 <see cref="UiConfirm"/>，主菜单的覆盖确认也用它。</summary>
@@ -156,10 +212,76 @@ public partial class PauseMenu : CanvasLayer
         return confirmed;
     }
 
-    private static void AnimateButton(Button button, float scale)
+    /// <summary>
+    /// 出场动画：整块面板滑回屏幕下方、背景淡出；播完才调 `onClosed`、释放节点、再跑 `after`。
+    /// 进场/出场都只动画 `Panel.Position`（配 `_restPosition`），面板内部布局不动。
+    /// </summary>
+    private void StartExit(Func<Task> after)
     {
-        button.PivotOffset = button.Size / 2f;
-        var tween = button.CreateTween();
-        tween.TweenProperty(button, "scale", Vector2.One * scale, HoverDuration);
+        if (_closing) return;
+        _closing = true;
+
+        var panel = GetNodeOrNull<Control>("Panel");
+        var dim = GetNodeOrNull<ColorRect>("Dim");
+        if (panel == null || !IsInsideTree())
+        {
+            FinishExit(after);
+            return;
+        }
+
+        Vector2 target = _restPosition + new Vector2(0, FlyInDistance);
+        var tween = CreateTween();
+        tween.SetParallel(true);
+        tween.TweenProperty(panel, "position", target, ExitSeconds)
+             .SetTrans(Tween.TransitionType.Cubic)
+             .SetEase(Tween.EaseType.In);
+        if (dim != null)
+        {
+            tween.TweenProperty(dim, "modulate:a", 0f, ExitDimSeconds)
+                 .SetTrans(Tween.TransitionType.Sine)
+                 .SetEase(Tween.EaseType.In);
+        }
+        tween.Finished += () => FinishExit(after);
+    }
+
+    private void FinishExit(Func<Task> after)
+    {
+        IsOpen = false;
+        _onClosed?.Invoke();
+        _onClosed = null;
+        QueueFree();
+        if (after != null) _ = after();
+    }
+
+    /// <summary>
+    /// 进场动画：背景先淡入，整块木板面板从屏幕下方飞入到静止位置。
+    /// 只动画 `Panel.Position`，面板内部的锚点/布局保持不变。
+    /// </summary>
+    private void PlayFlyIn()
+    {
+        var panel = GetNodeOrNull<Control>("Panel");
+        if (panel == null) return;
+
+        _restPosition = panel.Position;
+        panel.Position = _restPosition + new Vector2(0, FlyInDistance);
+
+        var dim = GetNodeOrNull<ColorRect>("Dim");
+        if (dim != null)
+        {
+            Color color = dim.Modulate;
+            dim.Modulate = new Color(color.R, color.G, color.B, 0f);
+        }
+
+        var tween = CreateTween();
+        tween.SetParallel(true);
+        tween.TweenProperty(panel, "position", _restPosition, FlyInSeconds)
+             .SetTrans(Tween.TransitionType.Cubic)
+             .SetEase(Tween.EaseType.Out);
+        if (dim != null)
+        {
+            tween.TweenProperty(dim, "modulate:a", 1f, DimFadeSeconds)
+                 .SetTrans(Tween.TransitionType.Sine)
+                 .SetEase(Tween.EaseType.Out);
+        }
     }
 }

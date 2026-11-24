@@ -91,9 +91,16 @@ public partial class cardBase_ : Control
     private const int AttrIconSize = 22;
     private const int AttrMaxVisible = 5;
 
-    // 缓存卡名和标签尺寸，避免每次刷新都重新计算字体大小
-    private string lastNameText = string.Empty;
-    private Vector2 lastNameLabelSize = Vector2.Zero;
+    // 运行时面板 / 子节点的**显式名字**。
+    //
+    // `Node.Duplicate()` 内部会按名字回查子节点；名字是 Godot 自动生成的 `@Control@123`
+    // 那种（新建节点不写 Name 时就是这样）时回查必然失败，控制台会刷一屏
+    // "Node not found: \"@Control@124\" (relative to \"Control\")" +
+    // "Child node disappeared while duplicating"。卡组查看器正是在复制卡牌，见 BUGS #72。
+    private const string AttrPanelName = "AttrPanel";
+    private const string AttrTooltipPanelName = "AttrTooltipPanel";
+    private const string AttrTooltipLabelName = "AttrTooltipLabel";
+
 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       /// <summary>
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       /// 卡牌的所在位置,记得要释放
@@ -210,7 +217,10 @@ public partial class cardBase_ : Control
     /// </summary>
     internal void UpdateMoveableLight()
     {
-        if (moveableLight == null) return;
+        // 卡牌 / 指示灯可能已经被场景切换或回收释放（C# 引用还活着，原生对象已 disposing）。
+        // 碰 Visible / Texture 会抛 ObjectDisposedException（老板日志里 1:04 那条）。
+        if (!GodotObject.IsInstanceValid(this)) return;
+        if (moveableLight == null || !GodotObject.IsInstanceValid(moveableLight)) return;
 
         // 已放置或被拖拽中的非指令/非总部单位显示指示灯
         bool shouldShow = (state == CardState.placed || state == CardState.inplaceAndCaught)
@@ -576,6 +586,19 @@ public partial class cardBase_ : Control
     // 否则那套「场上卡一律 ZIndex = 10」会在下一帧就把抬起来的层级打回去，
     // 漂浮就压不住别的卡了。
     public bool isUnderCardEffect = false;
+
+    // 移动补间进行中（MoveToPosition）。移动中的卡要压在场上的卡上面，
+    // 同样让 RefreshAllCardDisplayOrder 跳过它，移动结束再恢复原层级。
+    public bool isMoving = false;
+
+    /// <summary>场上的普通卡（低于手牌）。见 docs/NOTICE.md 的「卡牌层级约定」。</summary>
+    public const int ZIndexField = 10;
+
+    /// <summary>移动 / 播动画中的卡：高于场上卡，低于手牌。</summary>
+    public const int ZIndexMoving = 15;
+
+    /// <summary>手牌：必须压在场上卡与移动中的卡上面，否则玩家点不到。</summary>
+    public const int ZIndexHand = 20;
     List<Change> ChangeList = new List<Change>();
     public async Task ExecChangeList()
     {
@@ -627,10 +650,20 @@ public partial class cardBase_ : Control
 /// 获得防御力
 /// </summary>
 /// <param name="n"></param>
-    public void GetDefence(int n)
+    public void GetDefence(int n, [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
     {
+        int before = defence;
         if(defence+n <= 99) defence += n;
-        else defence = 99; 
+        else defence = 99;
+
+        // 总部从 ≤ 0 被治回正数——这一条是「总部血变负数却不死」的关键一环，必留痕。
+        // 判死那一步看到的是治疗之后的值，所以光看现场是查不出谁治的（见 BUGS #70）。
+        if (isHq == HQ.hq && before <= 0 && defence > 0)
+        {
+            GD.Print($"[HQ-HEALED] {Time.GetDatetimeStringFromSystem()} cardBase_.GetDefence "
+                   + $"(被 {caller} 调用)：总部 {id} 的血从 {before} 被治回 {defence}（+{n}）");
+        }
+
         // 更新历史最大值并触发闪烁效果
         if (defence > maxHistoryDefence) maxHistoryDefence = defence;
         FlashAttributeWithColor("defence", defence, initialDefence, maxHistoryDefence, isInverted: false);
@@ -850,7 +883,7 @@ public partial class cardBase_ : Control
         {
             GetNode<Label>("defence").Position = new Vector2(75, 120);
             GetNode<Label>("attack").Visible = false;
-            GetNode<Sprite2D>("icon").Visible = false;
+            GetNode<TextureRect>("icon").Visible = false;
             GetNode<Sprite2D>("unitType").Visible = false;
             GetNode<Label>("cost").Visible = false;
             GetNode<Label>("name").Visible = false;
@@ -954,6 +987,14 @@ public partial class cardBase_ : Control
 
     public void SetHover(bool hover, float targetScale = 1f, float targetRotationDeg = 0f)
     {
+        // 层级要先于下面的「视觉状态没变化」短路更新：鼠标指向的手牌必须始终在最上层，
+        // 否则一次空转的 SetHover(true) 会让它留在 20，被刚部署的卡按子节点顺序盖住。
+        // 悬停 30、手牌 20、移动中 15、场上卡 10。
+        ZIndex = hover ? 30
+             : isMoving ? ZIndexMoving
+             : state == CardState.inHand ? ZIndexHand
+             : ZIndexField;
+
         // 无需重复设置（避免创建过多 Tween）
         float desiredRotation = Mathf.DegToRad(targetRotationDeg);
         if (isHovering == hover &&
@@ -981,8 +1022,6 @@ public partial class cardBase_ : Control
         hoverHighlight.Visible = true;
         float targetAlpha = hover ? 1f : 0f;
         hoverTween.TweenProperty(hoverHighlight, "modulate:a", targetAlpha, hoverAnimDuration);
-
-        ZIndex = hover ? 30 : 10;
     }
 
     /// <summary>
@@ -997,7 +1036,10 @@ public partial class cardBase_ : Control
         Rotation = 0f;
         hoverHighlight.Visible = false;
         hoverHighlight.Modulate = new Color(1f, 1f, 1f, 0f);
-        ZIndex = 10;
+        // 手牌不能被重置成场上层级（否则会被场上的卡盖住）
+        ZIndex = isMoving ? ZIndexMoving
+               : state == CardState.inHand ? ZIndexHand
+               : ZIndexField;
         isHovering = false;
     }
 
@@ -1101,6 +1143,7 @@ public partial class cardBase_ : Control
         shouldBeRemoved = 0;
         isDiscarding = false;
         isUnderCardEffect = false;
+        isMoving = false;
         ChangeList.Clear();
 
         // ===== 属性文字的颜色必须由本实例独占 =====
@@ -1379,7 +1422,7 @@ public partial class cardBase_ : Control
         bool isHeadquarters = isHq == HQ.hq;
         var attackLabel = GetNode<Label>("attack");
         var defenceLabel = GetNode<Label>("defence");
-        var iconSprite = GetNode<Sprite2D>("icon");
+        var iconRect = GetNode<TextureRect>("icon");
         var unitTypeSprite = GetNode<Sprite2D>("unitType");
         var costLabel = GetNode<Label>("cost");
         var nameLabel = GetNode<Label>("name");
@@ -1387,7 +1430,7 @@ public partial class cardBase_ : Control
 
         attackLabel.Visible = !isCommand && !isHeadquarters;
         defenceLabel.Visible = !isCommand;
-        iconSprite.Visible = !isHeadquarters;
+        iconRect.Visible = !isHeadquarters;
         unitTypeSprite.Visible = !isHeadquarters;
         costLabel.Visible = !isHeadquarters;
         nameLabel.Visible = !isHeadquarters;
@@ -1395,47 +1438,28 @@ public partial class cardBase_ : Control
         // 指令卡使用特殊的背景图
         if (isCommand)
         {
-            if (FileAccess.FileExists(IconPath))
-                iconSprite.Texture = ResourceManager.Instance?.GetTexture(IconPath) ?? GD.Load<Texture2D>(IconPath);
+            if (ResourceLoader.Exists(IconPath))
+                iconRect.Texture = ResourceManager.Instance?.GetTexture(IconPath) ?? GD.Load<Texture2D>(IconPath);
             cardBackground.Texture = ResourceManager.Instance?.GetTexture("res://cards/卡背_command.png") ?? GD.Load<Texture2D>("res://cards/卡背_command.png");
         }
         else if(!isHeadquarters)
         {
-            if (FileAccess.FileExists(IconPath))
-                iconSprite.Texture = ResourceManager.Instance?.GetTexture(IconPath) ?? GD.Load<Texture2D>(IconPath);
+            if (ResourceLoader.Exists(IconPath))
+                iconRect.Texture = ResourceManager.Instance?.GetTexture(IconPath) ?? GD.Load<Texture2D>(IconPath);
             cardBackground.Texture = ResourceManager.Instance?.GetTexture("res://cards/卡背1.png") ?? GD.Load<Texture2D>("res://cards/卡背1.png");
         }
         else
         {
-            if (FileAccess.FileExists(IconPath))
+            if (ResourceLoader.Exists(IconPath))
                 cardBackground.Texture = ResourceManager.Instance?.GetTexture(IconPath) ?? GD.Load<Texture2D>(IconPath);
         }
-        if (name != null)
-        {
-            string currentName = name;
-            nameLabel.Text = currentName;
-
-            // 只有在名字或标签尺寸改变时才重新计算字体大小，避免频繁刷新带来的性能开销
-            if (currentName != lastNameText || nameLabel.Size != lastNameLabelSize)
-            {
-                AdjustFontSizeToFit(nameLabel);
-                lastNameText = currentName;
-                lastNameLabelSize = nameLabel.Size;
-            }
-        }
+        nameLabel.Text = name;
         attackLabel.Text = attack.ToString();
         defenceLabel.Text = defence.ToString();
         costLabel.Text = cost.ToString();
-        if                     (description!= null)
+        if (description != null)
         {
-            var descriptionLabel = GetNode<RichTextLabel>("description");
-            descriptionLabel.Text = BuildTraitPrefix() + description;
-            // 只在第一次调用时调整字体大小
-            if (descriptionLabel.GetMeta("fontSizeInitialized", false).AsBool() == false)
-            {
-                AdjustRichTextFontSizeToFit(descriptionLabel);
-                descriptionLabel.SetMeta("fontSizeInitialized", true);
-            }
+            GetNode<RichTextLabel>("description").Text = BuildTraitPrefix() + description;
         }
 
         
@@ -1450,6 +1474,13 @@ public partial class cardBase_ : Control
     /// </summary>
     private void BuildAttributePanel()
     {
+        // 复制出来的卡（卡组查看器用 Duplicate 生成展示副本）会带着原卡的运行时面板：
+        // 新实例的 C# 字段是空的、但子节点还在。先认领回来，下面「清除旧面板」会释放并
+        // 重建，否则复制体上会叠出两套图标 / 两套 tooltip。
+        _attrPanel ??= GetNodeOrNull<Control>(AttrPanelName);
+        _attrTooltipPanel ??= GetNodeOrNull<Panel>(AttrTooltipPanelName);
+        _attrTooltipLabel ??= _attrTooltipPanel?.GetNodeOrNull<Label>(AttrTooltipLabelName);
+
         // 缓存比较：内容未变则跳过重建，避免视觉抖动
         var newAttrs = cardType == CardTypes.Command ? new List<EffectAttribute>() : GetAllAttributes();
         if (_cachedAttrList != null && _cachedAttrList.Count == newAttrs.Count)
@@ -1470,14 +1501,18 @@ public partial class cardBase_ : Control
         }
         _cachedAttrList = newAttrs;
 
-        // 清除旧面板和tooltip
+        // 清除旧面板和tooltip。
+        // 先 `RemoveChild` 再 `QueueFree`：如果它只是被复制过来、这一帧还没释放，
+        // 紧接着重建的**同名**节点会被 Godot 自动改名（AttrPanel2），复制体的子节点名就对不上了。
         if (_attrPanel != null)
         {
+            _attrPanel.GetParent()?.RemoveChild(_attrPanel);
             _attrPanel.QueueFree();
             _attrPanel = null;
         }
         if (_attrTooltipPanel != null)
         {
+            _attrTooltipPanel.GetParent()?.RemoveChild(_attrTooltipPanel);
             _attrTooltipPanel.QueueFree();
             _attrTooltipPanel = null;
             _attrTooltipLabel = null;
@@ -1490,7 +1525,7 @@ public partial class cardBase_ : Control
         var attrs = newAttrs;
         if (attrs.Count == 0) return;
 
-        _attrPanel = new Control();
+        _attrPanel = new Control { Name = AttrPanelName };
         _attrPanel.MouseFilter = MouseFilterEnum.Ignore;
         _attrPanel.Position = new Vector2(155, 30);
         AddChild(_attrPanel);
@@ -1505,7 +1540,7 @@ public partial class cardBase_ : Control
             var attr = attrs[i];
 
             // 半透明黑色背景
-            var bg = new ColorRect();
+            var bg = new ColorRect { Name = $"AttrBg{i}" };
             bg.Size = new Vector2(itemH, itemH);
             bg.Position = new Vector2(0, y);
             bg.Color = new Color(0, 0, 0, 0.5f);
@@ -1513,7 +1548,7 @@ public partial class cardBase_ : Control
             _attrPanel.AddChild(bg);
 
             // 图标
-            var icon = new TextureRect();
+            var icon = new TextureRect { Name = $"AttrIcon{i}" };
             icon.Texture = IconCache.GetIcon(attr.IconName);
             icon.Size = new Vector2(AttrIconSize, AttrIconSize);
             icon.Position = new Vector2(bgMargin, y + bgMargin);
@@ -1537,7 +1572,7 @@ public partial class cardBase_ : Control
         // 折叠提示
         if (attrs.Count > AttrMaxVisible)
         {
-            var moreLabel = new Label();
+            var moreLabel = new Label { Name = "AttrMore" };
             moreLabel.Text = $"+{attrs.Count - AttrMaxVisible}";
             moreLabel.Position = new Vector2(2, y);
             moreLabel.AddThemeColorOverride("font_color", new Color(0.8f, 0.8f, 0.8f));
@@ -1547,7 +1582,7 @@ public partial class cardBase_ : Control
         }
 
         // 创建悬停提示（Panel + Label，初始隐藏）
-        _attrTooltipPanel = new Panel();
+        _attrTooltipPanel = new Panel { Name = AttrTooltipPanelName };
         _attrTooltipPanel.Visible = false;
         _attrTooltipPanel.MouseFilter = MouseFilterEnum.Ignore;
         _attrTooltipPanel.ZIndex = 999;
@@ -1560,7 +1595,7 @@ public partial class cardBase_ : Control
         _attrTooltipPanel.AddThemeStyleboxOverride("panel", panelStyle);
         AddChild(_attrTooltipPanel);
 
-        _attrTooltipLabel = new Label();
+        _attrTooltipLabel = new Label { Name = AttrTooltipLabelName };
         _attrTooltipLabel.MouseFilter = MouseFilterEnum.Ignore;
         _attrTooltipLabel.AddThemeColorOverride("font_color", Colors.White);
         // 使用与卡牌描述文字相同的字号
@@ -1568,144 +1603,6 @@ public partial class cardBase_ : Control
         if (descFontSize <= 0) descFontSize = 14;
         _attrTooltipLabel.AddThemeFontSizeOverride("font_size", descFontSize);
         _attrTooltipPanel.AddChild(_attrTooltipLabel);
-    }
-
-    /// <summary>
-    /// 调整 Label 字体大小以适应容器（尽可能大且不超出边框）。
-    /// 使用二分法减少测量次数，避免在卡牌大量刷新时出现卡顿。
-    /// 改进版：添加边距考虑，确保文本不会紧贴边界
-    /// </summary>
-    private void AdjustFontSizeToFit(Label label)
-    {
-        if (label == null) return;
-
-        Vector2 containerSize = label.Size;
-        if (containerSize.X <= 0 || containerSize.Y <= 0) return;
-
-        Font font = label.GetThemeFont("font");
-        if (font == null) return;
-
-        string text = label.Text;
-        if (string.IsNullOrEmpty(text)) return;
-
-        int maxSize = label.GetThemeFontSize("font_size");
-        if (maxSize <= 0) maxSize = 12;
-
-        // 添加边距：左右各留2像素，上下各留1像素
-        Vector2 effectiveSize = new Vector2(containerSize.X - 4, containerSize.Y - 2);
-
-        int bestSize = FindBestFontSizeForLabel(label, font, text, 6, maxSize, effectiveSize);
-
-        // 每张卡必须持有**自己的** LabelSettings（`.tscn` 里的那份是 sub_resource，
-        // 多张卡共享同一个实例，改字号会串到别的卡上）。所以这里要复制一份。
-        //
-        // **但必须是 Duplicate()，不能 new 一个新的。** `new LabelSettings()` 会把
-        // 外观一起丢掉：卡名在场景里配的是「白字 + 黑色描边 `outline_size = 2`」，
-        // 新建出来的 `outline_size` 是 0、`outline_color` 是默认白，于是**描边没了**
-        // ——白字没描边压在卡面的深色条上/浅色底上，字就糊掉甚至看不见。
-        // `line_spacing` 也会从 0 被换成默认的 3。
-        //
-        // 实测（真起 battleField，读 name 标签的 LabelSettings）：
-        //     场景原生    size=23 color=白 outline_size=2 outline_color=黑 line_spacing=0
-        //     new 之后    size=2x color=白 outline_size=0 outline_color=白 line_spacing=3
-        //     Duplicate() 之后 外观与场景原生一致，只有 FontSize 变了。
-        // 见 BUGS #67。
-        LabelSettings settings = label.LabelSettings != null
-            ? (LabelSettings)label.LabelSettings.Duplicate()
-            : new LabelSettings();
-        settings.Font = font;
-        settings.FontSize = bestSize;
-        label.LabelSettings = settings;
-    }
-
-    private int FindBestFontSizeForLabel(Label label, Font font, string text, int minSize, int maxSize, Vector2 containerSize)
-    {
-        int low = minSize;
-        int high = maxSize;
-        int best = minSize;
-
-        // 创建临时 Label 用于测量，避免修改原 Label 的属性
-        Label tempLabel = new Label();
-        tempLabel.Text = text;
-        tempLabel.LabelSettings = new LabelSettings();
-        tempLabel.LabelSettings.Font = font;
-        // 临时添加到场景树以确保正确测量
-        AddChild(tempLabel);
-
-        while (low <= high)
-        {
-            int mid = (low + high) / 2;
-
-            // 设置临时 Label 的字体大小
-            tempLabel.LabelSettings.FontSize = mid;
-
-            // 获取实际内容大小
-            Vector2 measuredSize = tempLabel.GetMinimumSize();
-
-            if (measuredSize.X <= containerSize.X && measuredSize.Y <= containerSize.Y)
-            {
-                best = mid;
-                low = mid + 1;
-            }
-            else
-            {
-                high = mid - 1;
-            }
-        }
-
-        // 清理临时 Label
-        RemoveChild(tempLabel);
-        tempLabel.QueueFree();
-
-        return best;
-    }
-
-    /// <summary>
-    /// 调整 RichTextLabel 字体大小以适应容器（尽可能大且不超出边框）。
-    /// 使用二分搜索，避免逐步缩小造成的多次重绘卡顿。
-    /// </summary>
-    private void AdjustRichTextFontSizeToFit(RichTextLabel label)
-    {
-        if (label == null) return;
-
-        Vector2 containerSize = label.Size;
-        if (containerSize.X <= 0 || containerSize.Y <= 0) return;
-
-        string text = label.Text;
-        if (string.IsNullOrEmpty(text)) return;
-
-        int maxSize = label.GetThemeFontSize("normal_font_size");
-        if (maxSize <= 0) maxSize = 10;
-
-        int bestSize = FindBestFontSizeForRichText(label, 8, maxSize, containerSize.Y);
-        label.AddThemeFontSizeOverride("normal_font_size", bestSize);
-    }
-
-    private int FindBestFontSizeForRichText(RichTextLabel label, int minSize, int maxSize, float containerHeight)
-    {
-        int low = minSize;
-        int high = maxSize;
-        int best = minSize;
-
-        while (low <= high)
-        {
-            int mid = (low + high) / 2;
-            label.AddThemeFontSizeOverride("normal_font_size", mid);
-            label.FitContent = true;
-
-            float contentHeight = label.GetContentHeight();
-            if (contentHeight <= containerHeight)
-            {
-                best = mid;
-                low = mid + 1;
-            }
-            else
-            {
-                high = mid - 1;
-            }
-        }
-
-        return best;
     }
 
     public void OnRefreshUnitType(int x)
@@ -1863,6 +1760,13 @@ public partial class cardBase_ : Control
     {
         this.state = state;
         UpdateMoveableLight();
+
+        // 层级跟着状态走：手牌 20、场上 10。移动中由 MoveToPosition 管；
+        // 拖拽中（caught / inplaceAndCaught）的层级由战场（cardNowChoose = 100）管，这里不抢。
+        if (isMoving) return;
+        if (state == CardState.caught || state == CardState.inplaceAndCaught) return;
+        if (GodotObject.IsInstanceValid(this))
+            ZIndex = state == CardState.inHand ? ZIndexHand : ZIndexField;
     }
 
     public Boolean CheckIfPointIsIn(Vector2 point)
@@ -1878,7 +1782,7 @@ public partial class cardBase_ : Control
     /// <param name="destination">目标地点</param>
     /// <param name="duration">时长</param>
     /// <returns></returns>
-    async public Task MoveToPosition(Vector2 destination, float duration = 0.5f)
+    async public Task MoveToPosition(Vector2 destination, float duration = 0.2f)
     {
         // 不在场景树上就没有动画可等：`GetTree()` 会是 null，那句 await 永不返回，
         // 而调用它的 AddCardToPlace / Move / Attack 各持一个 `using` 的 DeathCheckGuard
@@ -1886,18 +1790,47 @@ public partial class cardBase_ : Control
         // 详见 AsyncWait 的注释与 docs/BUGS.md #69。
         if (!CanAnimate()) return;
 
-        if (moveTween != null && moveTween.IsValid()) moveTween.Kill();
-        Tween currentTween = CreateTween();
-        moveTween = currentTween;
-        currentTween.SetTrans(Tween.TransitionType.Sine);
-        currentTween.SetEase(Tween.EaseType.InOut);
-        currentTween.TweenProperty(this, "position", destination, duration);
-
-        while (moveTween == currentTween && currentTween.IsValid() && currentTween.IsRunning())
+        // 移动中的卡要压在场上的卡上面（老板：正在移动 / 播动画的卡优先级更高）。
+        // isMoving 让战场的 RefreshAllCardDisplayOrder 跳过它，否则那套
+        // 「场上卡一律 ZIndex = 10」会在下一帧把层级打回去；移动结束按**当前状态**回层。
+        //
+        // 不能恢复「移动前的 ZIndex」：手牌（20）出牌落地时，移动前就是 20，
+        // 恢复回去会让刚部署的单位一直停在手牌层、压在手牌上面（老板报的第二个问题）。
+        bool wasMoving = isMoving;
+        if (!wasMoving)
         {
-            // 动画途中被摘出场景树（阵亡回收 `ReleaseEmptyCard`、弃置），同样不能再等
-            if (!CanAnimate()) return;
-            await AsyncWait.WaitFrameAsync(this);
+            isMoving = true;
+            // 手牌移动（换牌界面里）留在手牌层；出牌/场上移动降到 15（低于手牌）。
+            ZIndex = state == CardState.inHand
+                   ? Math.Max(ZIndex, ZIndexMoving)
+                   : ZIndexMoving;
+        }
+
+        try
+        {
+            if (moveTween != null && moveTween.IsValid()) moveTween.Kill();
+            Tween currentTween = CreateTween();
+            moveTween = currentTween;
+            currentTween.SetTrans(Tween.TransitionType.Sine);
+            currentTween.SetEase(Tween.EaseType.InOut);
+            currentTween.TweenProperty(this, "position", destination, duration);
+
+            while (moveTween == currentTween && currentTween.IsValid() && currentTween.IsRunning())
+            {
+                // 动画途中被摘出场景树（阵亡回收 `ReleaseEmptyCard`、弃置），同样不能再等
+                if (!CanAnimate()) return;
+                await AsyncWait.WaitFrameAsync(this);
+            }
+        }
+        finally
+        {
+            if (!wasMoving && GodotObject.IsInstanceValid(this))
+            {
+                isMoving = false;
+                // 弃牌 / 卡牌特效期间层级归它们管，不在这里抢回
+                if (!isDiscarding && !isUnderCardEffect)
+                    ZIndex = state == CardState.inHand ? ZIndexHand : ZIndexField;
+            }
         }
     }
 

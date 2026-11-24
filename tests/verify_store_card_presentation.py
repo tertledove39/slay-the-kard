@@ -23,7 +23,7 @@ def main():
         check("SetCardInformation(cardData)" in store, "store refreshes persistent card display nodes from CardData"),
         check("attackLabel.Visible = !isCommand && !isHeadquarters" in refresh and "defenceLabel.Visible = !isCommand" in refresh, "refresh assigns stat visibility for every card category"),
         check('res://cards/卡背_command.png' in refresh and 'res://cards/卡背1.png' in refresh, "refresh assigns both command and normal unit frames"),
-        check("iconSprite.Visible = !isHeadquarters" in refresh and "unitTypeSprite.Visible = !isHeadquarters" in refresh, "unit presentation visibility is restored after reuse"),
+        check("iconRect.Visible = !isHeadquarters" in refresh and "unitTypeSprite.Visible = !isHeadquarters" in refresh, "unit presentation visibility is restored after reuse"),
         check("costLabel.Visible = !isHeadquarters" in refresh and "nameLabel.Visible = !isHeadquarters" in refresh, "normal card labels are restored after reuse"),
     ]
     failed = results.count(False)

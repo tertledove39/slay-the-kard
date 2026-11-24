@@ -1,15 +1,16 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://bo305uak67wtx"]
 
-[ext_resource type="Script" path="res://bin/PauseMenu.cs" id="1"]
+[ext_resource type="Script" uid="uid://cm5ad222eyits" path="res://bin/PauseMenu.cs" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://bptuxm1j8g20t" path="res://assest/设置_背景.png" id="2_bg"]
+[ext_resource type="Texture2D" uid="uid://ddyx2blqdl715" path="res://assest/放弃.png" id="3_abandon"]
+[ext_resource type="Texture2D" uid="uid://ibjqnovjhcqy" path="res://assest/保存并退出.png" id="4_save"]
+[ext_resource type="Texture2D" uid="uid://da23r1nxw2d7j" path="res://assest/返回.png" id="5_back"]
 
-; 暂停菜单：整屏压暗 + 居中的一块面板（音量区 + 动作按钮）。
-; 动作按钮由 PauseMenu.cs 在运行时按调用方给的 PauseAction 建，所以场景里只有容器。
-; 战斗与世界地图共用这一个场景，见 bin/PauseMenu.cs。
-[node name="PauseMenu" type="CanvasLayer"]
+[node name="PauseMenu" type="CanvasLayer" unique_id=2085115246]
 layer = 10
-script = ExtResource("1")
+script = ExtResource("1_script")
 
-[node name="Dim" type="ColorRect" parent="."]
+[node name="Dim" type="ColorRect" parent="." unique_id=1895288261]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -17,39 +18,93 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0, 0, 0, 0.75)
 
-[node name="Panel" type="PanelContainer" parent="."]
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -300.0
-offset_top = -260.0
-offset_right = 300.0
-offset_bottom = 260.0
-grow_horizontal = 2
-grow_vertical = 2
+[node name="Panel" type="Control" parent="." unique_id=235860018]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 300.0
+offset_top = 95.0
+offset_right = 1300.0
+offset_bottom = 805.0
 
-[node name="Margin" type="MarginContainer" parent="Panel"]
-theme_override_constants/margin_left = 30
-theme_override_constants/margin_top = 24
-theme_override_constants/margin_right = 30
-theme_override_constants/margin_bottom = 24
+[node name="Background" type="TextureRect" parent="Panel" unique_id=429042424]
+layout_mode = 0
+offset_right = 1000.0
+offset_bottom = 710.0
+mouse_filter = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+stretch_mode = 5
 
-[node name="Rows" type="VBoxContainer" parent="Panel/Margin"]
-theme_override_constants/separation = 14
+[node name="VolumeRows" type="Control" parent="Panel" unique_id=1882622083]
+anchors_preset = 0
+offset_right = 1000.0
+offset_bottom = 710.0
+mouse_filter = 2
 
-[node name="Title" type="Label" parent="Panel/Margin/Rows"]
-text = "设置"
-horizontal_alignment = 1
-theme_override_font_sizes/font_size = 32
+[node name="VolumeSlider1" type="HSlider" parent="Panel/VolumeRows" unique_id=727518366]
+layout_mode = 0
+offset_left = 260.0
+offset_top = 386.0
+offset_right = 520.0
+offset_bottom = 420.0
+focus_mode = 0
 
-[node name="VolumeTitle" type="Label" parent="Panel/Margin/Rows"]
-text = "音量"
-theme_override_font_sizes/font_size = 22
+[node name="VolumeSlider2" type="HSlider" parent="Panel/VolumeRows" unique_id=1978632028]
+layout_mode = 0
+offset_left = 260.0
+offset_top = 440.0
+offset_right = 520.0
+offset_bottom = 474.0
+focus_mode = 0
 
-[node name="VolumeRows" type="VBoxContainer" parent="Panel/Margin/Rows"]
-theme_override_constants/separation = 6
+[node name="VolumeSlider3" type="HSlider" parent="Panel/VolumeRows" unique_id=1244996128]
+layout_mode = 0
+offset_left = 260.0
+offset_top = 493.0
+offset_right = 520.0
+offset_bottom = 527.0
+focus_mode = 0
 
-[node name="Actions" type="VBoxContainer" parent="Panel/Margin/Rows"]
-theme_override_constants/separation = 10
+[node name="VolumeSlider4" type="HSlider" parent="Panel/VolumeRows" unique_id=1930756428]
+layout_mode = 0
+offset_left = 260.0
+offset_top = 543.0
+offset_right = 520.0
+offset_bottom = 577.0
+focus_mode = 0
+
+[node name="AbandonButton" type="TextureButton" parent="Panel" unique_id=1540446212]
+layout_mode = 0
+offset_left = 626.0
+offset_top = 158.0
+offset_right = 881.1428
+offset_bottom = 346.0
+pivot_offset = Vector2(142.5, 105)
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("3_abandon")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="SaveQuitButton" type="TextureButton" parent="Panel" unique_id=381273663]
+layout_mode = 0
+offset_left = 579.8125
+offset_top = 370.0
+offset_right = 917.0
+offset_bottom = 461.0
+pivot_offset = Vector2(207.5, 56)
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("4_save")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="BackButton" type="TextureButton" parent="Panel" unique_id=2090031231]
+layout_mode = 0
+offset_left = 740.0
+offset_top = 507.0
+offset_right = 860.0
+offset_bottom = 633.0
+pivot_offset = Vector2(60, 63)
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("5_back")
+ignore_texture_size = true
+stretch_mode = 5

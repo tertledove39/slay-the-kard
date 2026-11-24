@@ -97,6 +97,8 @@ def load_battles():
 def main():
     battle = read("bin/battlefield_.cs")
     card = read("bin/cardBase_.cs")
+    panel_tscn = read("bin/enemy_intent_panel.tscn")
+    row_tscn = read("bin/enemy_intent_row.tscn")
     names = ("normalUnit", "bigUnit", "heal", "damage")
     results = [
         check(all((ROOT / "assest" / f"{name}.png").exists() for name in names), "all four intent icon assets exist"),
@@ -111,7 +113,8 @@ def main():
     # ---- 回归：一行多个行动必须各自成行 ----
     # 旧实现在整行上做 LastIndexOf('[')，只认最后一个元数据块，
     # 一行里前几个行动的描述被静默吞掉，界面上看不出敌人还部署了单位。
-    refresh = battle.split("void RefreshEnemyIntentPanel()")[1].split("/// <summary>往意图面板追加一行")[0]
+    refresh = battle.split("void RefreshEnemyIntentPanel()")[1].split(
+        "void AddEnemyIntentRow(string iconName, string description)")[0]
     # 剥掉注释再断言：注释里会提到旧写法，否则会误判
     refresh_code = "\n".join(
         line for line in refresh.splitlines() if not line.strip().startswith("//"))
@@ -126,28 +129,34 @@ def main():
               "拆段循环内对每个带描述的段各调一次 AddEnemyIntentRow"),
     ]
 
-    # ---- 滚动容器：ADD 队列只增不减，行数会超过面板高度 ----
+    # ---- 布局在 tscn 里，代码不再拼控件；文本自动换行不截断 ----
     create = battle.split("void CreateEnemyIntentPanel()")[1].split("void RefreshEnemyIntentPanel()")[0]
     results += [
-        check("var scroll = new ScrollContainer();" in create,
-              "意图面板套了 ScrollContainer"),
-        check("scroll.AddChild(_enemyIntentContainer);" in create
-              and "panel.AddChild(_enemyIntentContainer);" not in create,
-              "行动列表挂在 ScrollContainer 下，而不是直接挂面板"),
-        check("scroll.HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled;" in create,
-              "禁用横向滚动，只纵向滚"),
-        check("scroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;" in create,
-              "纵向滚动条不显示（ShowNever），但滚轮仍可滚动"),
-        check("scroll.VerticalScrollMode = ScrollContainer.ScrollMode.Disabled;" not in create,
-              "纵向不得改用 Disabled——那会连滚动一并禁掉，"
-              "高行数关卡（马马耶夫岗 13 行）的行会画到面板外"),
-        check("_enemyIntentContainer.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;" in create,
-              "行动列表撑满滚动区宽度，行宽不会塌成内容宽度"),
-        check("_enemyIntentContainer.MouseFilter = Control.MouseFilterEnum.Ignore;" in create,
-              "行动列表忽略鼠标事件，滚轮才能传到 ScrollContainer"),
-        check("scroll.SetAnchorsPreset(Control.LayoutPreset.FullRect);" in create
-              and "scroll.OffsetRight = -6;" in create and "scroll.OffsetBottom = -6;" in create,
-              "滚动区按 FullRect 锚定并内缩 6px，不压住面板边框"),
+        check("EnemyIntentPanelPath" in create and "EnemyIntentPanelPath = \"res://bin/enemy_intent_panel.tscn\"" in battle,
+              "意图面板用独立 tscn（EnemyIntentPanelPath）"),
+        check("panel.GetNodeOrNull<VBoxContainer>(\"Scroll/Rows\")" in create,
+              "代码从场景里取出 Scroll/Rows 行容器"),
+        check("new ScrollContainer()" not in create and "new VBoxContainer()" not in create
+              and "new TextureRect()" not in battle.split("void AddEnemyIntentRow")[1].split("_enemyIntentContainer.AddChild(row);")[0],
+              "意图面板/行都不再用代码拼控件"),
+        check("EnemyIntentRowPath = \"res://bin/enemy_intent_row.tscn\"" in battle
+              and "scene?.Instantiate() is not HBoxContainer row" in battle,
+              "每条意图行实例化独立 tscn"),
+        # 场景侧：滚动区、行容器、自动换行的文本
+        check('type="ScrollContainer"' in panel_tscn,
+              "意图面板场景含 ScrollContainer"),
+        check("horizontal_scroll_mode = 0" in panel_tscn and "vertical_scroll_mode = 3" in panel_tscn,
+              "只纵向滚（横向禁用、纵向 ShowNever），高行数靠滚轮收纳"),
+        check('[node name="Rows" type="VBoxContainer" parent="Scroll"]' in panel_tscn,
+              "行容器挂在 ScrollContainer 下"),
+        check("size_flags_horizontal = 3" in panel_tscn.split('[node name="Rows"')[1].split("\n[")[0],
+              "行容器撑满滚动区宽度"),
+        check('type="Label"' in row_tscn and "autowrap_mode = 3" in row_tscn,
+              "描述 Label 开启自动换行（WORD_SMART），长文本不再被截断"),
+        check("size_flags_horizontal = 3" in row_tscn,
+              "描述撑满剩余宽度，换行宽度有保证"),
+        check('custom_minimum_size = Vector2(64, 64)' in row_tscn,
+              "图标保持 64x64"),
     ]
 
     # ---- 行为验证：对每个战斗的每一行行动，新写法不得少显示任何一条描述 ----

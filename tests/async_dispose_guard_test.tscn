@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://cvscohnb00ops"]
+
+[ext_resource type="Script" uid="uid://cbksvj4ym4wak" path="res://tests/AsyncDisposeGuardTest.cs" id="1"]
+
+[node name="AsyncDisposeGuardTest" type="Node" unique_id=759496342]
+script = ExtResource("1")

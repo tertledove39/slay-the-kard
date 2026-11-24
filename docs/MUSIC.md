@@ -53,14 +53,22 @@ battle=res://path/to/battle.mp3,res://path/to/battle_alt.mp3
 
 ### 战斗专属BGM
 
-槽位名前缀`battleBGM_`加敌人预设名（即`cards/enemyTurn.ini`的section名）即为该战斗的专属BGM：
+槽位名前缀`battleBGM_`加**关卡 id**（即`cards/enemyTurn.ini`的section名，也就是`bin/AreaPool.ini`里的`enemyN`/`boss`）即为该关的专属BGM：
 
 ```ini
 battleBGM_DonBend=res://assest/music/配乐2.mp3
-battleBGM_berlin_final_battle=res://assest/music/配乐3.mp3,res://assest/music/配乐4.mp3
+; area7 柏林总攻（enemy1=berlin_final_battle）：歼灭进行曲
+battleBGM_berlin_final_battle=res://assest/music/歼灭进行曲.mp3
 ```
 
-`battlefield_`进场时调用`PlayBattleSlot(BattleStateManager.ResolveEnemyPreset())`：该槽位有配置就播专属曲，**没配置就自动回退到通用`battle`槽位**，因此只为部分战斗配曲是安全的，其余战斗照常播放通用战斗曲。
+`battlefield_`进场时调用`PlayBattleSlot(BattleStateManager.ResolveEnemyPreset())`：
+
+- **本关在 music.ini 里标了 `battleBGM_<关卡id>`** → 立刻切到这首；
+- **没标** → **保持当前音乐，不切歌**（老板要求）。不会退回到通用`battle`槽位。
+
+因此「哪些关卡有自己的 BGM」完全由 `[music]` 段的键决定，任意关卡都可以加一行 `battleBGM_<关卡id>` 来标记；关卡 id 与 `enemyTurn.ini` 的 section 名一一对应（`battleBGM_berlin_final_battle` 对应 `[berlin_final_battle]`）。
+
+**进战斗立刻切歌**：有标记时`PlayBattleSlot`内部走`PlaySlotNow`（清空排队、直接起播），不会等世界地图/菜单那首放完——否则战斗曲最长要等一整首歌、好几分钟才响。菜单 / 地图之间仍然走`PlaySlot`的「播完再切」。
 
 专属槽位由`[music]`段的通用键解析自动产生，`LoadConfig()`中没有任何`battleBGM_`专用分支。
 
@@ -68,28 +76,29 @@ battleBGM_berlin_final_battle=res://assest/music/配乐3.mp3,res://assest/music/
 
 - `StartMenu` 请求 `start_menu`
 - `WorldMap` 请求 `world_map`
-- `battlefield_` 请求 `battleBGM_<敌人预设名>`，回退 `battle`
+- `battlefield_` 请求 `battleBGM_<关卡id>`：有标记才切换，没标记保持当前音乐
 
 `Store`、`ChooseMission`、`EventScene`、`PostBattleReward` 不主动切歌，会继承当前场景音乐。
 
 ## API
 
-- `MusicManager.Instance?.PlaySlot("start_menu")` — 播放指定槽位
-- `MusicManager.Instance?.PlayBattleSlot(enemyPreset)` — 播放战斗BGM，含专属槽位回退
+- `MusicManager.Instance?.PlaySlot("start_menu")` — 播放指定槽位（有曲目在播时排队到曲末）
+- `MusicManager.Instance?.PlaySlotNow("battle")` — 立刻切到指定槽位（战斗入场用）
+- `MusicManager.Instance?.PlayBattleSlot(enemyPreset)` — 本关有 `battleBGM_<id>` 就立刻切过去；没标记则**不切歌**
 - `MusicManager.Instance?.HasSlot("battleBGM_X")` — 槽位是否配置了曲目
 - `MusicManager.Instance?.PickSfx("button")` — 只**取**一条音效（`AudioStream`），播放器由调用方管
 - `MusicManager.Instance?.PlaySfx("button")` — **响一声就走**：自己抽、自己播，调用方不用管节点
 - `MusicManager.Instance?.StopMusic()`
 - `MusicManager.Instance?.SetVolumeDb(-6f)`
-- 常量：`MusicManager.BattleBgmPrefix`（`"battleBGM_"`）、`MusicManager.BattleSlot`（`"battle"`）
+- 常量：`MusicManager.BattleBgmPrefix`（`"battleBGM_"`）、`MusicManager.BattleSlot`（`"battle"`，仅作可显式请求的通用槽位，**不再自动回退**）
 
-每次实际切换曲目都会打印带时间与代码位置的日志，便于确认抽中了哪一首。
+每次实际切换曲目都会打印带时间与代码位置的日志，便于确认抽中了哪一首；没标记而保持原曲时也会打一行 `…未配置，保持当前音乐`。
 
 ## 已知限制
 
 - **同时只能播放一首**：只有一个`AudioStreamPlayer`，不支持BGM叠加环境音。
-- **切换有等待**：进入战斗后可能要等世界地图的曲子放完才会响战斗曲，最长等于一首曲子的时长。这是"不掐断当前曲目"的直接代价。
-- **切点无淡入淡出**：换曲发生在曲末的自然边界，但边界处仍是硬切，没有交叉淡化。
+- **菜单 / 地图之间切换有等待**：这两处仍是「播完再切」，最多等一整首曲子的时长。进战斗时若本关有专属 BGM 则立刻切。
+- **切点无淡入淡出**：换曲是硬切，没有交叉淡化。
 
 ## 音效槽位（`[sfx]` 段）
 

@@ -34,13 +34,14 @@ public static class SettingsManager
             ApplyAllVolumes();
             return;
         }
-        if (!Godot.FileAccess.FileExists(SettingsPath))
+        var settingsPath = GameData.Resolve(SettingsPath);
+        if (!Godot.FileAccess.FileExists(settingsPath))
         {
-            GD.PrintErr($"[Settings] 配置文件不存在: {SettingsPath}");
+            GD.PrintErr($"[Settings] 配置文件不存在: {settingsPath}");
             return;
         }
 
-        var content = Godot.FileAccess.Open(SettingsPath, Godot.FileAccess.ModeFlags.Read).GetAsText();
+        var content = Godot.FileAccess.Open(settingsPath, Godot.FileAccess.ModeFlags.Read).GetAsText();
         var ini = new IniFile();
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
         ini.Load(stream);

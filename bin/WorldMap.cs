@@ -155,16 +155,7 @@ public partial class WorldMap : Control
         "unlockall",
     };
 
-    /// <summary>
-    /// store 卡组等按钮在鼠标悬浮在其上时的缩放比例
-    /// </summary>
-    private const float HoverScale = 1.08f;
-
-    /// <summary>
-    /// store 卡组等按钮在鼠标悬浮在其上时达到对应缩放比例需要的时间
-    /// </summary>
-    private const float HoverDuration = 0.12f;
-
+    /// <summary>世界地图所有按钮的悬停 / 按下反馈统一走 `UiButtonFx`（见 _Ready）。</summary>
     public void _on_deck_pressed()
     {
         var displayDeck = BattleStateManager.BuildDisplayDeck();
@@ -202,16 +193,26 @@ public partial class WorldMap : Control
 
         BattleStateManager.EnsureStoreCardQueue(14);
 
-        ConnectHover("store");
-        ConnectHover("deck");
+        // 卡组 / 军需处都换成了图标按钮：与设置齿轮同一套**缩放**反馈
+        //（悬停 1.05x / 按下 0.95x），但按下**不旋转**（老板要求；只有设置齿轮转）。
+        var deckBtn = GetNodeOrNull<TextureButton>("deck");
+        if (deckBtn != null) UiButtonFx.Attach(deckBtn, spinOnPress: false);
+
+        var storeBtn = GetNodeOrNull<TextureButton>("store");
+        if (storeBtn != null) UiButtonFx.Attach(storeBtn, spinOnPress: false);
 
         // 世界地图界面的**所有**按钮都响按键音（7 个区域按钮 + store + deck + 设置）。
         // 递归挂载而不是逐个写名字：以后在场景里加按钮不用回来补这一行。
         UiClickSound.AttachAll(this);
 
-        // 左上角的设置按钮：与 ESC 同一个入口（见 OpenPauseMenu）
-        var settingsBtn = GetNodeOrNull<Button>("SettingsButton");
-        if (settingsBtn != null) settingsBtn.Pressed += OpenPauseMenu;
+        // 左上角的设置按钮（齿轮图标）：与 ESC 同一个入口（见 OpenPauseMenu），
+        // UiButtonFx 提供悬停 1.05x / 按下 0.95x + 快速转一圈的反馈。
+        var settingsBtn = GetNodeOrNull<TextureButton>("SettingsButton");
+        if (settingsBtn != null)
+        {
+            settingsBtn.Pressed += OpenPauseMenu;
+            UiButtonFx.Attach(settingsBtn);
+        }
 
         RefreshAreaStates();
     }
@@ -229,26 +230,12 @@ public partial class WorldMap : Control
     {
         if (hpNum != null) hpNum.Text = BattleStateManager.Hp.ToString();
     }
-    private void ConnectHover(string path)
-    {
-        var button = GetNodeOrNull<Button>(path);
-        if (button == null) return;
-        button.MouseEntered += () => AnimateButton(button, HoverScale);
-        button.MouseExited += () => AnimateButton(button, 1f);
-    }
-
-    private static void AnimateButton(Button button, float scale)
-    {
-        button.PivotOffset = button.Size / 2f;
-        var tween = button.CreateTween();
-        tween.TweenProperty(button, "scale", Vector2.One * scale, HoverDuration);
-    }
 
     /// <summary>从card.ini加载所有卡牌数据到BattleStateManager缓存中</summary>
     private static void LoadCardDataCache()
     {
         if (BattleStateManager.IsCardDataCached) return;
-        var iniPath = "res://cards/card.ini";
+        var iniPath = GameData.Resolve("res://cards/card.ini");
         if (!Godot.FileAccess.FileExists(iniPath)) return;
         var content = Godot.FileAccess.Open(iniPath, Godot.FileAccess.ModeFlags.Read).GetAsText();
         var configFile = new IniFile();
@@ -322,7 +309,7 @@ public partial class WorldMap : Control
             return;
         }
 
-        var iniPath = "res://bin/AreaPool.ini";
+        var iniPath = GameData.Resolve("res://bin/AreaPool.ini");
         if (!Godot.FileAccess.FileExists(iniPath))
         {
             GD.PushError($"AreaPool.ini not found: {iniPath}");
@@ -389,15 +376,15 @@ public partial class WorldMap : Control
         // 已经初始化过则跳过
         if (BattleStateManager.IsDeckInitialized) return;
 
-        var iniPath = "res://bin/deck.ini";
+        var iniPath = GameData.Resolve("res://bin/deck.ini");
         if (!Godot.FileAccess.FileExists(iniPath)) return;
 
         var content = Godot.FileAccess.Open(iniPath, Godot.FileAccess.ModeFlags.Read).GetAsText();
         var configFile = new IniFile();
-        var tempPath = OS.GetUserDataDir() + "/temp_deck.ini";
-        using (var writer = System.IO.File.CreateText(tempPath))
-            writer.Write(content);
-        configFile.Load(tempPath);
+        // 不再写 user://temp_deck.ini：导出版里 System.IO 写 AppData 可能被拒
+        // （UnauthorizedAccessException，LoadDeck 直接抛异常 → 区域/卡组全空）。
+        using (var stream = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(content)))
+            configFile.Load(stream);
 
         if (!configFile.HasSection("deck")) return;
 
@@ -426,7 +413,7 @@ public partial class WorldMap : Control
     private static void LoadEvents()
     {
         if (BattleStateManager.IsEventDataCached) return;
-        var iniPath = "res://bin/event.ini";
+        var iniPath = GameData.Resolve("res://bin/event.ini");
         if (!Godot.FileAccess.FileExists(iniPath)) return;
         var content = Godot.FileAccess.Open(iniPath, Godot.FileAccess.ModeFlags.Read).GetAsText();
         var configFile = new IniFile();
@@ -693,7 +680,7 @@ public partial class WorldMap : Control
 
     private void LoadBattleNames()
     {
-        const string path = "res://cards/enemyTurn.ini";
+        string path = GameData.Resolve("res://cards/enemyTurn.ini");
         _battleNames.Clear();
         if (!Godot.FileAccess.FileExists(path))
         {

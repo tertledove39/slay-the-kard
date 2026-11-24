@@ -68,15 +68,39 @@ def main():
     ]
 
     print("\n--- 基本验证：战斗专属BGM ---")
+    # 任意关卡都能标记本关音乐：AreaPool 里的关卡 id 必须与 enemyTurn.ini 的 section 对得上，
+    # 这样 battleBGM_<关卡id> 的槽位名才拼得出来。
+    level_ids = set(re.findall(r'^(?:enemy\d+|boss)=(\w+)\s*$', read("bin/AreaPool.ini"), re.M))
+    enemy_sections = set(re.findall(r'^\[(\w+)\]', read("cards/enemyTurn.ini"), re.M))
+    missing_ids = sorted(level_ids - enemy_sections)
     basic += [
         check('public const string BattleBgmPrefix = "battleBGM_";' in music,
               "定义 battleBGM_ 槽位前缀常量"),
         check('public const string BattleSlot = "battle";' in music, "定义通用战斗槽位常量"),
         check('public bool HasSlot(string slot)' in music, "提供 HasSlot 供回退判断"),
         check('public void PlayBattleSlot(string enemyPreset)' in music, "提供 PlayBattleSlot 入口"),
-        check('PlaySlot(HasSlot(specific) ? specific : BattleSlot);' in music,
-              "专属槽位未配置时回退到通用 battle 槽位"),
+        check('PlaySlotNow(HasSlot(specific) ? specific : BattleSlot);' not in music,
+              "不再自动回退到通用 battle 槽位"),
+        check('if (!HasSlot(specific))' in music
+              and 'PlaySlotNow(specific);' in music,
+              "本关没标记 battleBGM_<关卡id> 时不切歌，保持当前音乐"),
+        check('public void PlaySlotNow(string slot)' in music,
+              "提供 PlaySlotNow：进战斗立刻切歌，不必等当前曲目播完"),
+        check('pendingSlot = "";' in music.split('public void PlaySlotNow(string slot)')[1]
+              .split('/// <summary>')[0],
+              "PlaySlotNow 清空排队，不会在曲末又跳回旧槽位"),
         check('BattleBgmPrefix + enemyPreset' in music, "专属槽位名由前缀加敌人预设名拼成"),
+        check(level_ids and not missing_ids,
+              f"所有关卡 id 都能匹配敌人预设（{len(level_ids)} 个关卡，缺 {missing_ids}）"),
+        # 柏林总攻必须真的配了专属曲：歼灭进行曲
+        check('battleBGM_berlin_final_battle=res://assest/music/歼灭进行曲.mp3' in config,
+              "music.ini 给柏林总攻配了歼灭进行曲"),
+        check((ROOT / "assest" / "music" / "歼灭进行曲.mp3").exists(),
+              "歼灭进行曲.mp3 存在"),
+        check('[berlin_final_battle]' in read("cards/enemyTurn.ini"),
+              "敌人预设 berlin_final_battle 确实存在（槽位名拼得对）"),
+        check('enemy1=berlin_final_battle' in read("bin/AreaPool.ini"),
+              "area7（柏林）的战斗预设是 berlin_final_battle，与槽位一致"),
         check('MusicManager.Instance?.PlayBattleSlot(BattleStateManager.ResolveEnemyPreset())' in battle,
               "battlefield_ 以当前敌人预设请求战斗BGM"),
         check('PlaySlot("battle")' not in battle, "battlefield_ 不再写死通用战斗槽位"),
@@ -187,7 +211,9 @@ def main():
     ]
 
     # 未被配置专属BGM的战斗必须回退，故实际战斗中至少能听到通用战斗曲
-    configured = set(re.findall(r'^\s*(battleBGM_\w+)\s*=', music_section, re.M))
+    # 槽位名是 battleBGM_<预设名>，和 enemyTurn.ini 的 section 名比较前要先去掉前缀
+    configured = {key[len('battleBGM_'):]
+                  for key in re.findall(r'^\s*(battleBGM_\w+)\s*=', music_section, re.M)}
     presets = set(re.findall(r'^\[(\w+)\]', read("cards/enemyTurn.ini"), re.M))
     covered = sorted(configured & presets)
     if covered:

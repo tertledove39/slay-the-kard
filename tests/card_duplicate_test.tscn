@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://cogqeb3pfwnu8"]
+
+[ext_resource type="Script" uid="uid://clxl14ik83ygj" path="res://tests/CardDuplicateTest.cs" id="1"]
+
+[node name="CardDuplicateTest" type="Node" unique_id=1063239895]
+script = ExtResource("1")

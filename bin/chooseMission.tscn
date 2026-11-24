@@ -1,9 +1,10 @@
-[gd_scene load_steps=3 format=3 uid="uid://dvbulsso8ffup"]
+[gd_scene format=3 uid="uid://dvbulsso8ffup"]
 
 [ext_resource type="Script" uid="uid://hn0wy5xlxby7" path="res://bin/ChooseMission.cs" id="1_ihdb6"]
 [ext_resource type="Texture2D" uid="uid://c17c0d6olkwms" path="res://assest/battleButton.png" id="2_r4pno"]
+[ext_resource type="Texture2D" uid="uid://da23r1nxw2d7j" path="res://assest/返回.png" id="3_back"]
 
-[node name="Control" type="Control"]
+[node name="Control" type="Control" unique_id=138546316]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -12,7 +13,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_ihdb6")
 
-[node name="TextureButton" type="TextureButton" parent="."]
+[node name="TextureButton" type="TextureButton" parent="." unique_id=865479920]
 layout_mode = 0
 offset_left = 189.0
 offset_top = 233.0
@@ -21,7 +22,7 @@ offset_bottom = 732.0
 texture_normal = ExtResource("2_r4pno")
 stretch_mode = 0
 
-[node name="TextureButton2" type="TextureButton" parent="."]
+[node name="TextureButton2" type="TextureButton" parent="." unique_id=1463642555]
 layout_mode = 0
 offset_left = 639.0
 offset_top = 233.0
@@ -30,7 +31,7 @@ offset_bottom = 732.0
 texture_normal = ExtResource("2_r4pno")
 stretch_mode = 0
 
-[node name="TextureButton3" type="TextureButton" parent="."]
+[node name="TextureButton3" type="TextureButton" parent="." unique_id=222060229]
 layout_mode = 0
 offset_left = 1089.0
 offset_top = 233.0
@@ -39,7 +40,7 @@ offset_bottom = 732.0
 texture_normal = ExtResource("2_r4pno")
 stretch_mode = 0
 
-[node name="intensityLabel" type="Label" parent="."]
+[node name="intensityLabel" type="Label" parent="." unique_id=1647077332]
 layout_mode = 0
 offset_left = 500.0
 offset_top = 100.0
@@ -51,11 +52,14 @@ text = "战斗烈度：3"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="BackButton" type="Button" parent="."]
+[node name="BackButton" type="TextureButton" parent="." unique_id=1989894527]
 layout_mode = 0
 offset_left = 30.0
 offset_top = 30.0
-offset_right = 190.0
-offset_bottom = 88.0
-theme_override_font_sizes/font_size = 24
-text = "返回"
+offset_right = 126.0
+offset_bottom = 131.0
+pivot_offset = Vector2(48, 50.5)
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("3_back")
+ignore_texture_size = true
+stretch_mode = 5

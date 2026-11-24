@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://c0f71ha771n3o"]
+
+[ext_resource type="Script" uid="uid://c8ww1hdm08ayb" path="res://tests/EnemyDiscardIntentTest.cs" id="1"]
+
+[node name="EnemyDiscardIntentTest" type="Node" unique_id=1746298294]
+script = ExtResource("1")

@@ -39,15 +39,14 @@ public partial class Store : Control
         }
         var bg = GetNodeOrNull<TextureRect>("backGround");
         if (bg != null) bg.MouseFilter = MouseFilterEnum.Stop;
-        var backBtn = GetNodeOrNull<Button>("Back");
+        // 「返回」用 返回.png 图标（与设置面板同一个按钮逻辑：悬停 1.05x / 按下 0.95x，不旋转）。
+        var backBtn = GetNodeOrNull<TextureButton>("Back");
         if (backBtn != null)
         {
-            backBtn.Text = "返回";
-            backBtn.Size = new Vector2(100, 44);
+            backBtn.Size = new Vector2(88, 93);
             var vs = GetViewport().GetVisibleRect().Size;
-            backBtn.Position = new Vector2(vs.X - 120, vs.Y - 60);
-            backBtn.MouseEntered += () => AnimateButton(backBtn, HoverScale);
-            backBtn.MouseExited += () => AnimateButton(backBtn, 1f);
+            backBtn.Position = new Vector2(vs.X - 108, vs.Y - 110);
+            UiButtonFx.Attach(backBtn, spinOnPress: false);
         }
         SetupHpShop();
 

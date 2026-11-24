@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3 uid="uid://d35dy87rvq1mc"]
+[gd_scene format=3 uid="uid://d35dy87rvq1mc"]
 
 [ext_resource type="Script" uid="uid://dbkfpoeflekpg" path="res://bin/WorldMap.cs" id="1_kanex"]
 [ext_resource type="Texture2D" uid="uid://1wq05532vpn4" path="res://assest/worldMap.png" id="1_wpv1p"]
@@ -7,11 +7,14 @@
 [ext_resource type="Texture2D" uid="uid://cl2c37lfu3l2y" path="res://assest/chooseThisAreaHover.png" id="4_ord10"]
 [ext_resource type="Texture2D" uid="uid://357opc6t10uq" path="res://assest/资源点.png" id="6_kanex"]
 [ext_resource type="Texture2D" uid="uid://cfi7vkyb2pxu5" path="res://assest/hearts.png" id="7_hearts"]
+[ext_resource type="Texture2D" uid="uid://bld20lb7agkfc" path="res://assest/设置.png" id="16_gear"]
+[ext_resource type="Texture2D" uid="uid://quye3ue40t20" path="res://assest/卡组.png" id="17_deck"]
+[ext_resource type="Texture2D" uid="uid://cnx6ihoxr7o2u" path="res://assest/军需处.png" id="18_store"]
 
 [sub_resource type="LabelSettings" id="LabelSettings_cs12g"]
 font_size = 43
 
-[node name="Control2" type="Control"]
+[node name="Control2" type="Control" unique_id=1909465618]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -20,12 +23,12 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_kanex")
 
-[node name="WorldMap" type="Sprite2D" parent="."]
+[node name="WorldMap" type="Sprite2D" parent="." unique_id=1501601483]
 position = Vector2(797, 453)
 scale = Vector2(0.83391005, 0.83391005)
 texture = ExtResource("1_wpv1p")
 
-[node name="area1" type="TextureButton" parent="."]
+[node name="area1" type="TextureButton" parent="." unique_id=1712143925]
 layout_mode = 0
 offset_left = 1179.5
 offset_top = 177.0
@@ -36,7 +39,7 @@ texture_pressed = ExtResource("3_kanex")
 texture_hover = ExtResource("4_ord10")
 stretch_mode = 0
 
-[node name="area2" type="TextureButton" parent="."]
+[node name="area2" type="TextureButton" parent="." unique_id=1974203272]
 layout_mode = 0
 offset_left = 1460.5
 offset_top = 646.5
@@ -47,7 +50,7 @@ texture_pressed = ExtResource("3_kanex")
 texture_hover = ExtResource("4_ord10")
 stretch_mode = 0
 
-[node name="area3" type="TextureButton" parent="."]
+[node name="area3" type="TextureButton" parent="." unique_id=1919177443]
 layout_mode = 0
 offset_left = 952.7
 offset_top = 246.3
@@ -58,7 +61,7 @@ texture_pressed = ExtResource("3_kanex")
 texture_hover = ExtResource("4_ord10")
 stretch_mode = 0
 
-[node name="area4" type="TextureButton" parent="."]
+[node name="area4" type="TextureButton" parent="." unique_id=664244669]
 layout_mode = 0
 offset_left = 1123.6
 offset_top = 566.5
@@ -69,7 +72,7 @@ texture_pressed = ExtResource("3_kanex")
 texture_hover = ExtResource("4_ord10")
 stretch_mode = 0
 
-[node name="area5" type="TextureButton" parent="."]
+[node name="area5" type="TextureButton" parent="." unique_id=2085931971]
 layout_mode = 0
 offset_left = 1122.0
 offset_top = 454.7
@@ -80,7 +83,7 @@ texture_pressed = ExtResource("3_kanex")
 texture_hover = ExtResource("4_ord10")
 stretch_mode = 0
 
-[node name="area6" type="TextureButton" parent="."]
+[node name="area6" type="TextureButton" parent="." unique_id=622655604]
 layout_mode = 0
 offset_left = 770.1
 offset_top = 308.0
@@ -91,7 +94,7 @@ texture_pressed = ExtResource("3_kanex")
 texture_hover = ExtResource("4_ord10")
 stretch_mode = 0
 
-[node name="area7" type="TextureButton" parent="."]
+[node name="area7" type="TextureButton" parent="." unique_id=2026398474]
 layout_mode = 0
 offset_left = 193.8
 offset_top = 402.2
@@ -102,57 +105,71 @@ texture_pressed = ExtResource("3_kanex")
 texture_hover = ExtResource("4_ord10")
 stretch_mode = 0
 
-[node name="SettingsButton" type="Button" parent="."]
+[node name="SettingsButton" type="TextureButton" parent="." unique_id=1312671363]
 layout_mode = 0
-offset_left = 10.0
-offset_top = 10.0
-offset_right = 100.0
-offset_bottom = 46.0
-theme_override_font_sizes/font_size = 24
-text = "设置"
+offset_left = 26.0
+offset_top = 16.0
+offset_right = 74.0
+offset_bottom = 64.0
+scale = Vector2(1.2, 1.2)
+pivot_offset = Vector2(24, 24)
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("16_gear")
+ignore_texture_size = true
+stretch_mode = 5
 
-[node name="pointNum" type="Label" parent="."]
+[node name="pointNum" type="Label" parent="." unique_id=2050055511]
 layout_mode = 0
-offset_left = 86.0
-offset_top = 75.0
-offset_right = 212.0
-offset_bottom = 136.0
+offset_left = 194.0
+offset_top = 6.0
+offset_right = 320.0
+offset_bottom = 67.0
 text = "1"
 label_settings = SubResource("LabelSettings_cs12g")
 
-[node name="store" type="Button" parent="."]
+[node name="store" type="TextureButton" parent="." unique_id=927451639]
 layout_mode = 0
-offset_left = 1447.0
-offset_right = 1599.0
-offset_bottom = 68.0
-theme_override_font_sizes/font_size = 40
-text = "军需处"
+offset_left = 1477.0
+offset_top = 34.0
+offset_right = 1545.0
+offset_bottom = 102.0
+scale = Vector2(1.5, 1.5)
+pivot_offset_ratio = Vector2(0.5, 0.5)
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("18_store")
+ignore_texture_size = true
+stretch_mode = 5
 
-[node name="deck" type="Button" parent="."]
+[node name="deck" type="TextureButton" parent="." unique_id=158004625]
 layout_mode = 0
-offset_left = 1296.0
-offset_right = 1447.0
-offset_bottom = 68.0
-theme_override_font_sizes/font_size = 40
-text = "卡组"
+offset_left = 1360.0
+offset_top = 38.0
+offset_right = 1424.8889
+offset_bottom = 102.888916
+scale = Vector2(1.5, 1.5)
+pivot_offset_ratio = Vector2(0.5, 0.5)
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("17_deck")
+ignore_texture_size = true
+stretch_mode = 5
 
-[node name="pointPic" type="Sprite2D" parent="."]
+[node name="pointPic" type="Sprite2D" parent="." unique_id=131773504]
 modulate = Color(1.6845763e-06, 0.706827, 9.62615e-07, 1)
-position = Vector2(49, 105)
+position = Vector2(157, 36)
 texture = ExtResource("6_kanex")
 
-[node name="heartPic" type="Sprite2D" parent="."]
+[node name="heartPic" type="Sprite2D" parent="." unique_id=531348326]
 modulate = Color(0.7335228, 0.21810421, 0.21165666, 1)
-position = Vector2(47, 195)
+position = Vector2(286.5, 38)
 scale = Vector2(0.578125, 0.578125)
 texture = ExtResource("7_hearts")
 
-[node name="hpNum" type="Label" parent="."]
+[node name="hpNum" type="Label" parent="." unique_id=89120647]
 layout_mode = 0
-offset_left = 84.0
-offset_top = 165.0
-offset_right = 210.0
-offset_bottom = 226.0
+offset_left = 323.5
+offset_top = 8.0
+offset_right = 449.5
+offset_bottom = 69.0
 text = "5"
 label_settings = SubResource("LabelSettings_cs12g")
 

@@ -13,7 +13,7 @@ dest_files=["res://.godot/imported/FRADMCN.TTF-b54d12935170ea44b7ab07e79123b4b6.
 [params]
 
 Rendering=null
-antialiasing=1
+antialiasing=0
 generate_mipmaps=true
 disable_embedded_bitmaps=true
 multichannel_signed_distance_field=false

@@ -253,12 +253,12 @@ id 不存在或新卡是总部时只报警、卡保持原样（翻面照常演�
 | 成员 | 说明 |
 |------|------|
 | `PlaySlot(slot)` | 请求槽位。**不立即换曲**：有曲目在播时只记入`pendingSlot`排队，等曲末再切 |
-| `PlayBattleSlot(enemyPreset)` | 战斗BGM入口：优先`battleBGM_<预设名>`槽位，未配置回退`BattleSlot` |
+| `PlayBattleSlot(enemyPreset)` | 战斗BGM入口：本关标了`battleBGM_<关卡id>`就**立刻**切过去；没标就**保持当前音乐、不切歌**（不回退`BattleSlot`） |
 | `HasSlot(slot)` | 槽位是否配置了至少一首曲目 |
 | `PickSfx(slot)` | **取**一条音效（`AudioStream`，带缓存），播放器由调用方管——要调音量或 `await` 播完时用它 |
 | `PlaySfx(slot)` | **放一次就完**，不用调用方管节点。转发给 `SfxPlayer`（见下） |
 | `StopMusic()` / `SetVolumeDb(db)` | 停止播放（并清空排队）/ 设置音量 |
-| `BattleBgmPrefix` / `BattleSlot` | 常量`"battleBGM_"`与`"battle"`，避免调用方写死字符串 |
+| `BattleBgmPrefix` / `BattleSlot` | 常量`"battleBGM_"`与`"battle"`，避免调用方写死字符串（`BattleSlot` 仅作可显式请求的通用槽位，不再自动回退） |
 
 内部成员：`StartSlot()`是唯一真正起播的地方；`OnTrackFinished()`由`AudioStreamPlayer.Finished`驱动，曲末切到排队槽位、无排队则从当前槽位续播下一首；`DisableBuiltinLoop()`关掉三种格式的内建循环，否则曲目永不结束、`Finished`不触发。
 

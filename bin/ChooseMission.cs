@@ -32,7 +32,7 @@ public partial class ChooseMission : Control
     private Label[] _labels;
     private List<MissionEntry> _entries = new();
     private string _areaName;
-    private Button _backButton;
+    private TextureButton _backButton;
 
     /// <summary>玩家点「返回」时触发；由 WorldMap 接住并关闭本面板（面板本身不管外面的事）。</summary>
     public event Action BackRequested;
@@ -62,9 +62,13 @@ public partial class ChooseMission : Control
         ConnectHover(_btn2);
         ConnectHover(_btn3);
 
-        _backButton = GetNodeOrNull<Button>("BackButton");
+        // 「返回」用 返回.png 图标（与设置面板同一个按钮逻辑：悬停 1.05x / 按下 0.95x，不旋转）。
+        _backButton = GetNodeOrNull<TextureButton>("BackButton");
         if (_backButton != null)
+        {
             _backButton.Pressed += () => BackRequested?.Invoke();
+            UiButtonFx.Attach(_backButton, spinOnPress: false);
+        }
 
         ApplyNames();
         RefreshIntensityLabel();

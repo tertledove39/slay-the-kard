@@ -23,6 +23,8 @@
 | playEffect | 打出时播放的视觉效果短名称，可省略 | deploy_flash |
 | attackEffect | 攻击时播放的视觉效果短名称，可省略 | bullet |
 
+**卡图规范**：设计尺寸 `178×108`（卡牌 180×240，美术区在 `cardbase.tscn` 的 `icon` 节点里，`(1,39)-(179,147)`，`stretch_mode = 0` 拉伸填满）。可以放更高分辨率（如 356×216 / 712×432），只要保持 **178:108** 比例；**四周不要留透明边**——PNG 的透明边会透出卡底，看起来像一道边框。2026-11-14 已裁掉 8 张卡图的透明边，原图备份在工程外的 `easikard_debug_cardart_backup_20261114/`。
+
 `playEffect`和`attackEffect`由`EffectRegistry`解析。字段缺失、值为空或名称未注册时不播放视觉效果（未注册的名字会打一行日志，否则「拼错了」会表现成「打了没特效」，很难查）。
 
 **这两个字段都可以写多个特效**，用英文逗号分隔（与`traits`的多值写法一致），例如`attackEffect = bullet,smoke`。多个特效**各自独立开跑、互不等待**，总时长等于最长的那个而不是相加。
@@ -372,8 +374,8 @@ t1=addToEnemySupportLine(de_tiger)[icon=boss,description=部署虎式重坦]
 
 - `start_menu`：开始菜单BGM
 - `world_map`：世界地图BGM
-- `battle`：战斗场景BGM（通用）
-- `battleBGM_<敌人预设名>`：某场战斗的专属BGM，预设名为`cards/enemyTurn.ini`的section名。未配置时自动回退到`battle`
+- `battle`：战斗场景通用BGM槽位（**不再自动回退**；只有显式 `PlaySlot("battle")` 才会用到）
+- `battleBGM_<关卡id>`：某一关的专属BGM，关卡 id 即 `bin/AreaPool.ini` 的 `enemyN`/`boss`，也是 `cards/enemyTurn.ini` 的 section 名。**任意关卡都可以加这一行来标记本关音乐**（如 `battleBGM_berlin_final_battle=res://assest/music/歼灭进行曲.mp3`）；**没标记的关卡保持当前音乐，不切歌**
 
 | 约定 | 说明 |
 |------|------|

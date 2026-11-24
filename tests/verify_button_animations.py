@@ -2,6 +2,8 @@
 """按钮在**悬停**与**按下**时各自该做什么。
 
 悬停：各场景自己的一份 `AnimateButton`（1.08x / 0.12s 放大）。
+      世界地图的图标按钮（设置齿轮 / 卡组 / 军需处）走 `bin/UiButtonFx.cs`
+      （悬停 1.05x / 按下 0.95x；只有设置齿轮按下时转一圈）。
 按下：**按键音**，统一走 `bin/UiClickSound.cs`（槽位 `[sfx] button` = `General_button2.wav`）。
       目前覆盖：主菜单、任务选择面板、世界地图、商店、卡组查看器、战斗的「下一回合」与「卡组」。
 
@@ -39,32 +41,35 @@ def main():
     results = [
         check('public void _on_deck_pressed()' in worldmap_cs and 'BuildDisplayDeck' in worldmap_cs, 'deck button callback uses the shared deck viewer'),
         check('var viewDeckBtn = new Button();' not in worldmap_cs, 'world map no longer creates a dynamic deck button in code'),
-        check('[node name="deck" type="Button" parent="."]' in worldmap_tscn, 'worldMap.tscn contains the deck button node'),
+        check('[node name="deck" type="TextureButton" parent="."' in worldmap_tscn, 'worldMap.tscn contains the deck button node'),
         check('[connection signal="pressed" from="deck" to="." method="_on_deck_pressed"]' in worldmap_tscn, 'worldMap.tscn connects the deck button to _on_deck_pressed'),
-        check('ConnectHover("store")' in worldmap_cs and 'ConnectHover("deck")' in worldmap_cs, 'world map store and deck buttons get hover effects'),
+        check('UiButtonFx.Attach(storeBtn, spinOnPress: false);' in worldmap_cs,
+              'world map store button gets the UiButtonFx hover/press feedback'),
+        check('UiButtonFx.Attach(deckBtn, spinOnPress: false);' in worldmap_cs
+              and 'UiButtonFx.Attach(deckButton, spinOnPress: false);' in battle,
+              'deck icon buttons (world map / battle) use the 1.05/0.95 feedback without spin'),
         check('ConnectHover(_btn1);' in choose and 'ConnectHover(_btn2);' in choose and 'ConnectHover(_btn3);' in choose, 'ChooseMission buttons get hover effects'),
-        check('refreshBtn.MouseEntered' in store and 'backBtn.MouseEntered' in store, 'store refresh and back buttons get hover effects'),
+        check('refreshBtn.MouseEntered' in store
+              and 'UiButtonFx.Attach(backBtn, spinOnPress: false);' in store,
+              'store refresh keeps its hover; back uses the 返回 icon + UiButtonFx'),
         check('btn.MouseEntered += () => AnimateButton(btn, HoverScale);' in event_scene, 'event choice buttons get hover effects'),
         check('btn.MouseEntered += () => AnimateButton(btn, HoverScale);' in reward and 'skipBtn.MouseEntered += () => AnimateButton(skipBtn, HoverScale);' in reward, 'post-battle reward buttons get hover effects'),
-        check('button.MouseEntered += () => AnimateButton(button, HoverScale);' in display, 'display deck back button gets a hover effect'),
+        check('UiButtonFx.Attach(button, spinOnPress: false);' in display,
+              'display deck back button (返回 icon) uses UiButtonFx'),
+        check('UiButtonFx.Attach(_backButton, spinOnPress: false);' in choose,
+              'choose mission back button (返回 icon) uses UiButtonFx'),
         check(all(text in file for text, file in [
-            ('private const float HoverScale = 1.08f;', worldmap_cs),
-            ('private const float HoverDuration = 0.12f;', worldmap_cs),
             ('private const float HoverScale = 1.08f;', choose),
             ('private const float HoverDuration = 0.12f;', choose),
             ('private const float HoverScale = 1.08f;', store),
             ('private const float HoverDuration = 0.12f;', store),
             ('private const float HoverScale = 1.08f;', reward),
             ('private const float HoverDuration = 0.12f;', reward),
-            ('private const float HoverScale = 1.08f;', display),
-            ('private const float HoverDuration = 0.12f;', display),
         ]), 'hover effects reuse the standard 1.08x / 0.12s parameters')
-        ,check('PivotOffset = button.Size / 2f' in worldmap_cs and
-               'PivotOffset = control.Size / 2f' in choose and
+        ,check('PivotOffset = control.Size / 2f' in choose and
                'PivotOffset = control.Size / 2f' in store and
                'PivotOffset = button.Size / 2f' in event_scene and
-               'PivotOffset = button.Size / 2f' in reward and
-               'PivotOffset = button.Size / 2f' in display,
+               'PivotOffset = button.Size / 2f' in reward,
                'button hover scaling uses the control center as pivot'),
 
         # ==================== 按键音 ====================
@@ -123,8 +128,8 @@ def main():
     # 所以用 Attach 而不是 AttachAll。
     results.append(check("UiClickSound.Attach(buttonNextTurn);" in battle,
                          "战斗的「下一回合」按钮（场景里的节点）"))
-    results.append(check("UiClickSound.Attach(viewDeckBtn);" in battle,
-                         "战斗的「卡组」按钮（代码里 new 的，递归扫不到，必须在创建处挂）"))
+    results.append(check("UiClickSound.Attach(deckButton);" in battle,
+                         "战斗的「卡组」按钮（场景里的 DeckButton，替代原「打开牌堆」）"))
     # 商店的「点卡片购买」不是 Button 而是 _Input + 矩形命中，单独补一声。
     results.append(check("UiClickSound.Play();" in store
                          and store.index("UiClickSound.Play();") < store.index("TryBuyCard(i);"),

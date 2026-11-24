@@ -1,4 +1,4 @@
-[gd_scene load_steps=4 format=3 uid="uid://bqw3sp6xgknb"]
+[gd_scene format=3 uid="uid://bqw3sp6xgknb"]
 
 [ext_resource type="Script" uid="uid://dubu0i5ftim6a" path="res://bin/place_.cs" id="1_25clg"]
 [ext_resource type="Texture2D" uid="uid://bwmq6vs5k5x1y" path="res://cards/placeBack.png" id="1_x1kp7"]
@@ -6,12 +6,12 @@
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_25clg"]
 size = Vector2(180, 240)
 
-[node name="Place" type="Node2D"]
+[node name="Place" type="Node2D" unique_id=2040273478]
 position = Vector2(-80.81, -108)
 scale = Vector2(0.9, 0.9)
 script = ExtResource("1_25clg")
 
-[node name="Control" type="Control" parent="."]
+[node name="Control" type="Control" parent="." unique_id=734305568]
 layout_mode = 3
 anchors_preset = 0
 offset_right = 180.0
@@ -19,13 +19,13 @@ offset_bottom = 240.0
 mouse_filter = 2
 metadata/_edit_use_anchors_ = true
 
-[node name="Sprite2D" type="Sprite2D" parent="Control"]
+[node name="Sprite2D" type="Sprite2D" parent="Control" unique_id=1997928164]
 visible = false
 position = Vector2(90, 120)
 texture = ExtResource("1_x1kp7")
 
-[node name="checkBox" type="Area2D" parent="."]
+[node name="checkBox" type="Area2D" parent="." unique_id=2023357615]
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="checkBox"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="checkBox" unique_id=1594084032]
 position = Vector2(90, 120)
 shape = SubResource("RectangleShape2D_25clg")

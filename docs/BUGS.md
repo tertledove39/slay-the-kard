@@ -1271,6 +1271,13 @@ label.LabelSettings = settings;
 
 **谁守着**：`tests/verify_name_label_settings.py`（7 项）。
 
+**后续（2026-11-13）**：卡名/描述的「自动缩放字号」整体移除了——
+`AdjustFontSizeToFit`、`FindBestFontSizeForLabel`、`AdjustRichTextFontSizeToFit`、
+`FindBestFontSizeForRichText` 全部删除，卡名字号固定用场景里的 `font_size = 23`。
+本条里 `Duplicate()` 的教训（复制而不是重建 `LabelSettings`）仍然成立，`_Ready` 里
+每张卡独立复制 LabelSettings 的那段代码保留着；`verify_name_label_settings.py` 已改成
+守「自适应函数不再被加回来 + 卡名外观仍在」。
+
 **这条不是本轮引入的**：`git log -S` 追到 `83a67b3`（2026-04-05「变量 开发 抉择」），
 是早就埋下的。
 
@@ -1610,3 +1617,254 @@ return card.getState() == CardState.placed;                             // 其�
 （闸门 / `state` / 是否在列表）里到底是哪一道卡住，就是明摆着的。
 
 配套把 `battlefield_.ReadDeathCheckState()` 从 `private` 改成 `public`（一个纯读取器）。
+
+---
+
+### 71. 打死敌方总部时游戏卡死（已修，2026-11-14）
+
+**现象**（老板报的）：把柏林（敌方总部）打到 **-4** 后整局冻住。日志里
+`WarnIfDeathSkippedByGate` 和「总部 berlin 的血在本轮结算里降到 ≤ 0，随后被治疗回 -4」
+一共刷了 **11 万条**，最后一行停在 `CheckIfAnyUnitDiedAsync` 的 `do/while` 里。
+
+**根因**：`ProcessDeadUnitsOnceAsync` 里为了修 #70（「先挨打、后回血」）记了一份
+
+```csharp
+var hqWasLethal = allCards.Where(c => c.isHq == HQ.hq && c.ReadDefence() <= 0);
+```
+
+**没有过滤状态**。第一次结算把 Berlin 的 `state` 打成 `destroyed`，但按设计节点还要在
+`cardInPlaces` 里停一拍播死亡动画；下一轮循环 `hqWasLethal` 又把它算进来 → 补进
+`deadUnits` → 再次 `ProcessDeadUnitAsync` → `deathCheckRequested` 又为真 →
+`CheckIfAnyUnitDiedAsync` 的 `do/while` 永远退不出去，主线程被占满 → 卡死。
+
+> 同一个洞对友方总部也存在，只是平时的入口/时序没踩到；回归覆盖了敌方总部。
+
+**修复**（`bin/battlefield_.cs`）：
+
+1. `hqWasLethal` 只统计 `state == placed` 的总部；补录循环里再挡一次
+   `if (hq.getState() != CardState.placed) continue;`；
+2. `CheckIfAnyUnitDiedAsync` 维护 `processedThisCheck`（`HashSet<cardBase_>`），
+   **一次顶层检查里每张卡只结算一次**——就算以后又冒出别的补录路径，也循环不出去；
+3. 顺带修掉误报：闸门关着时只有关闭超过 `DeathCheckGateWarnSeconds`（5 秒）才报
+   「死亡检查被闸门挡住」。正常一次攻击/移动动画期间闸门本来就是关着的
+   （1~2 秒），以前每次打死人都会刷一条假警报，把真正的卡死信号淹了。
+
+**实测**：headless 起战场，把 Berlin 打到 -4 → `CheckIfAnyUnitDiedAsync()` 正常返回，
+`state=destroyed`，之后 60 帧仍在跑（修复前这里永远不会返回）。
+
+**谁守着**：`tests/verify_hq_death_settle_once.py`（11 项，白盒）；
+真跑仍走 `tests/death_gate_hang_test.tscn`（甲/乙/丙）与 `tests/hq_death_test.tscn`（丁）。
+
+---
+
+### 72. 世界地图点「卡组」刷一屏 "Node not found: @Control@N"（已修，2026-11-14）
+
+**现象**（老板报的）：世界地图点「卡组」时控制台大量输出
+
+    E ... NativeCalls.cs:3366 @ ... Node not found: "@Control@124" (relative to "Control")
+    E ... Child node disappeared while duplicating.
+
+栈是 `DisplayCard.Display()` → `Node.Duplicate()`（卡组查看器给每张卡复制展示副本）。
+
+**根因**：卡牌在 `_Ready` 里会建 `AttrPanel` / `AttrTooltipPanel` 等**运行时节点**。
+新建时不写 `Name`，Godot 给的是自动名 `@Control@123`；而 `Node.Duplicate()` 内部
+**按名字回查子节点**——`@` 开头的自动名回查必然失败。于是每复制一张卡刷一组错误，
+副本里的面板也可能对不上。
+
+**修复**（`bin/cardBase_.cs`）：
+
+1. 运行时节点全部**显式命名**：`AttrPanel` / `AttrTooltipPanel` / `AttrTooltipLabel` /
+   `AttrBg{i}` / `AttrIcon{i}` / `AttrMore`（后两个在面板内部，同样不能留自动名）；
+2. 复制出来的卡带着原卡的面板，而新实例的 C# 字段是空的：先用
+   `_attrPanel ??= GetNodeOrNull<Control>(AttrPanelName)` 认领；
+   清旧面板时**先 `RemoveChild` 再 `QueueFree`**——否则同一帧里重建同名节点会被
+   Godot 自动改名（`AttrPanel2`），复制体上还容易叠两层图标。
+
+**实测**：headless 起一张带 Blitz 的卡（`_Ready` 建出两个面板）→ `Duplicate()` →
+引擎**零错误**、副本能按名字找到两个面板、只有一套 `AttrPanel`。
+
+**谁守着**：`tests/verify_card_duplicate_named_nodes.py`（17 项，白盒）+
+真跑 `tests/card_duplicate_test.tscn`。
+
+### 73. 敌方意图「随机弃置友方N张卡」不生效（已修，2026-11-14）
+
+**现象**（老板报的）：奥尔沙关 t3/t6/t9/t12/t15 显示「随机弃置友方N张卡」，
+结算时玩家手牌一张没少，也没有任何报错。
+
+**根因**：`DiscardRandomly` 按「效果来源卡的阵营」派发手牌；`enemyTurn.ini` 的
+来源卡是敌方总部，于是它去弃敌方自己的（空）手牌。代码里早有专管「敌方让玩家弃牌」
+的 `DiscardPlayerRandomly`（`timesList.ini` 也写明了），但奥尔沙段一直没跟着改——
+四条定时行动 + 一条 `GetEffect("EnemyTurnBegin:...")` 全是旧指令。
+
+**修复**（`cards/enemyTurn.ini`）：奥尔沙的 5 处 `DiscardRandomly(...)` 全部换成
+`DiscardPlayerRandomly(...)`（含嵌在 `GetEffect("...")` 字符串里的那条）。
+旧指令的「自己弃自己」语义保留，玩家卡（如「抽3张弃1张」）不受影响。
+
+顺带把 `enemyTurn.ini` 里 16 行被写坏的注释（`**/#`、`///#`、`+///#` 开头）修成
+正常的 `#` 注释——这些行会让 `configparser` 直接解析失败，
+`verify_battle_names_in_ini` / `verify_enemy_scripts_and_spawn` 因此一直红着。
+
+**顺手补上**：`[berlin_final_battle]` 缺的
+`battleStart=myHq|heal(&hp*10)[icon=heal,description=...]`
+（`docs/LOGIC.md`、`docs/CONFIG.md` 与测试都要求它「每有 1 条命，友方总部 +10 防御」）。
+
+**谁守着**：`tests/verify_enemy_scripts_and_spawn.py` ④（数据侧）+
+真跑 `tests/enemy_discard_intent_test.tscn`：起一场奥尔沙战斗，自动点掉换牌界面，
+拿敌方总部当发起者执行 `DiscardPlayerRandomly(2)`，断言手牌 5 → 3；
+再断言旧 `DiscardRandomly(2)` 在敌方来源下不动玩家手牌（3 → 3）。
+
+### 74. 场景切走之后异步链路还在跑：ObjectDisposedException（已修，2026-11-14）
+
+**现象**（老板日志）：三条 `System.ObjectDisposedException`
+
+```
+battlefield_.StartEffect → Node.AddChild            （battlefield_ 已释放）
+cardBase_.UpdateMoveableLight → Sprite2D.SetVisible （moveableLight 已释放）
+```
+
+调用链都是 `OnNextTurnButtonPressed → RunTurnTransitionAsync → … → Player.DrawCard`。
+回合切换是异步的：跑到一半「保存并退出 / 认输 / 结算」把战斗场景切走之后，
+`await` 后面的代码仍然会继续执行——这时 `AddChild`、`Visible`、`Texture` 碰的都是
+已释放的原生对象。第二条还说明 `cardInPlaces` 里可能留着**已释放的卡**：
+`getState()` 是纯托管字段、照样能读，所以遍历时不会在过滤阶段被挡住。
+
+**修复**（`bin/battlefield_.cs` / `bin/cardBase_.cs`）：
+
+1. 新增 `BattleAlive()`（战场还在树里）与 `CardAlive(card)`（卡还活着）；
+2. `RunTurnTransitionAsync` 每个 `await` 之后都 `if (!BattleAlive()) return;`，
+   `EnemyTurnAsync` 同样；遍历场上卡的地方（`RefreshCardsInField`、
+   `ApplyTurnStartTraits`、`ApplyEnemyTurnStartTraits`、`RefreshAllBeGuardianedStatus`
+   等）过滤条件加上 `CardAlive(x)`；
+3. `StartEffect` 先 `if (!BattleAlive()) return false;`——抽牌音（`PlayDrawSound`）
+   走的就是它，这是日志里 `AddChild` 那条；
+4. `Player` 新增 `FieldAlive()`，`DrawCard` / `DrawCardsWithName` /
+   `DrawCardsWithType` / `DrawUnitCards` / `AddCardToHand` 入口先挡一次，
+   `DrawCard` 在 `await AddCardToHand` 之后再挡一次；
+5. `cardBase_.UpdateMoveableLight` 先确认 `this` 与 `moveableLight` 都还活着，
+   这是日志里 `Sprite2D` 那条；
+6. `RefreshEnemyIntentPanel` 也先确认战场与行容器还活着。
+
+**谁守着**：真跑 `tests/async_dispose_guard_test.tscn`——真的把战场释放掉，
+再调 `StartEffect` / `RefreshEnemyIntentPanel`，断言它们安全返回、不抛异常。
+
+### 75. 手牌沉到场上单位下面 / 层级顺序调整（已修，2026-11-14）
+
+**现象**（老板）：手牌显示在场上单位的下方。老板给的期望顺序：
+**弃牌相关动画卡牌 > 手牌 > 移动动画卡牌 > 场上的卡**。
+
+**根因**：`cardBase_.SetHover(false)` 与 `ResetVisualsInstant()` 把 `ZIndex` 写死成 10——
+和场上卡同层。手牌悬停移出后掉到 10，再按子节点顺序排，手牌就沉到场上卡下面了。
+另外弃牌动画区间原本是 11..19（手牌下面），与老板要求的「弃牌动画 > 手牌」相反。
+
+**修复**：
+
+1. 层级常量化：`cardBase_.ZIndexField = 10` / `ZIndexMoving = 15` / `ZIndexHand = 20`；
+2. `SetHover` / `ResetVisualsInstant` 按状态回层：手牌 20、移动中 15、场上 10（悬停手牌 30）；
+3. 弃牌动画区间改成 `DiscardZBase = 21` .. `DiscardZMax = 29`——压在手牌上面、
+   但低于悬停手牌 30；
+4. `docs/NOTICE.md` 的层级表与不变式同步更新。
+
+**谁守着**：`tests/verify_card_layering.py`（32 条）+ 真跑
+`tests/hand_layering_test.tscn`（实机起一场战斗，断言 5 张手牌 z=20、总部 z=10、
+手牌压在场上的卡上面、`SetHover(false)` 之后仍是 20、弃牌动画在 21..29）。
+
+**补充（同日）**：老板又报「刚部署的单位显示在手牌上方」+「鼠标指向的手卡偶尔不在最上层」。
+前者是 `MoveToPosition` 结束后恢复**移动前的 ZIndex**——手牌（20）出牌落地时移动前就是 20，
+于是刚部署的单位停在手牌层；现在结束按**当前状态**回层（手牌 20 / 场上 10），
+`setState()` 也同步层级（移动中与拖拽中除外）。
+后者是 `SetHover` 把层级赋值放在「视觉状态没变化」的短路**之后**，空转的 `SetHover(true)`
+不补层级；现在先设层级再短路。回归里加了「悬停 → 30」「悬停空转 → 仍 30」「移动部署 → 10」三条。
+
+### 76. 导出的 exe 能启动，但卡组/事件/敌人全部失效（已修，2026-11-17）
+
+**现象**（老板）：导出的 `柏林之路.exe` 能进主菜单，但「内部的逻辑错误，完全无法正常工作」。
+
+**根因**：发布目录里**没有散装 ini**，pck 里也没有。这些 ini 由 C# 的 `IniFile`
+通过 `FileAccess` 读 `res://`，导出版会先查 pck、再回退到 **exe 目录**；
+只拷 exe/pck/data 时，`cards/card.ini` 等一个都读不到 → 卡牌库空、卡组空、
+敌人不出招、地图不生成、没音乐。主菜单能开，是因为场景/贴图都在 pck 里。
+
+**证据**：用 `tests/export_data_smoke_test.tscn` 在导出环境跑：
+- 目录里没有 ini：8 个文件全部 FAIL（exit=1）；
+- 把 8 个 ini 按 `bin/`、`cards/`、`configs/` 放回 exe 旁边：8 个全部 PASS。
+
+**设计决定**：老板要求**玩家可以改 ini**，所以 ini **不能**打进 pck
+（pck 内的版本会优先命中，玩家改外面的无效）。改为「散装随包」：
+
+- `export_presets.cfg` 保持 `include_filter=""`（不含 `*.ini`）；
+- 发布时用 `tools/package_release.ps1` 把 exe、pck、`data_road_to_berlin_windows_x86_64/`
+  和 8 个 ini 一起整理到 `release/`，并附《数据修改说明.txt》；
+- 本次已生成 `release/` 并验证：`release/柏林之路.exe --headless` 输出
+  `PlaySlot(start_menu)`（music.ini 从散装文件读到）。
+
+**谁守着**：`docs/EXPORT.md` 第 2-5 节；`tests/ExportDataSmokeTest.cs` +
+`tests/export_data_smoke_test.tscn`；发布前跑 `tools/package_release.ps1`。
+
+### 77. 导出后卡图全空、进战斗卡死：FileAccess.FileExists 看不到导入资源（已修，2026-11-17）
+
+**现象**（老板）：导出后的游戏「卡牌的卡图全没了，尝试进入战斗会卡死」。
+4.5 stable 导出正常，4.8-beta1 导出复现。
+
+**根因**：4.8 导出的 pck 里，`.png` / `.ttf` / `.tscn` 只以**导入产物**
+（`.ctex` / 字体资源 / `.scn`）存在，原文件不在 pck 里。所以：
+
+```text
+FileAccess.FileExists("res://cards/轻步兵.png")  -> false
+ResourceLoader.exists("res://cards/轻步兵.png")  -> true
+```
+
+而 `ResourceManager.GetTexture/GetScene/GetFont`、`cardBase_` 的 `IconPath`、
+`EventScene` 的事件图，都先做 `FileAccess.FileExists` 守卫——在导出环境里全部
+返回 true 不了，于是返回 null：卡图空白、卡场景/战斗场景拿不到，
+进战斗后异步链路等不到东西，看起来就是卡死。
+
+**修复**：所有**导入资源**的检查改用 `ResourceLoader.Exists`（`.ini` 等散装数据仍用
+`FileAccess.FileExists`，那条路径是对的）：
+
+- `bin/ResourceManager.cs`：`GetTexture` / `GetScene` / `GetFont`；
+- `bin/cardBase_.cs`：三处 `IconPath` 判断；
+- `bin/EventScene.cs`：事件图片。
+
+**验证**（真实导出 + MCP 驱动）：导出目录里卡图 `icon` 178x108、`cardbase` 180x240
+都有贴图；worldMap → area1 → 选关 → 进入 `battleField.tscn`，换牌界面出现，
+战斗正常初始化，不再卡死。
+
+**谁守着**：`tests/verify_export_packaging.py` 检查资源判断必须走
+`ResourceLoader.Exists`。
+
+### 78. 导出版 WorldMap 抛 UnauthorizedAccessException → 全图区域/卡组全空（已修，2026-11-18）
+
+**报错**：
+
+```text
+System.UnauthorizedAccessException: Access to the path
+'...\app_userdata\柏林之路\temp_deck.ini' is denied.
+  at WorldMap.LoadDeck()
+  at WorldMap._Ready()
+```
+
+**根因**：`LoadDeck()` 为了给 `IniFile` 一个「文件路径」重载，先把 `deck.ini` 内容写到
+`OS.GetUserDataDir() + "/temp_deck.ini"`（`System.IO.File.CreateText`），再 `configFile.Load(path)`。
+导出版运行环境里这一步可能被拒绝（权限/安全软件/用户目录策略），异常在 `_Ready` 里直接抛出 →
+**后面的 LoadEvents / LoadAreaPools / 区域按钮初始化全部没执行**：所有区域按钮保持可点、
+点进去又没有关卡；卡组也是空的。症状与「开始时的 bug」完全一致。
+
+`battlefield_` 首次加载 deck 也有同一段写临时文件的代码，一并改掉。
+
+**修复**：改成**内存解析**，不再落盘：
+
+```csharp
+using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
+configFile.Load(stream);
+```
+
+**验证**：导出环境（worldMap 作启动场景、目录里没有散装 ini）日志：
+
+```text
+[WorldMap] 卡组初始化完成，共40张卡
+Loaded 25 events from event.ini
+Loaded area pools: 7 areas
+```
+
+**谁守着**：`tests/verify_export_packaging.py` 检查代码里不再出现
+`File.CreateText` / `temp_deck` 的写文件用法。

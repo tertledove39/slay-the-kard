@@ -1,0 +1,38 @@
+[gd_scene format=3 uid="uid://duqao10pht5wn"]
+
+[node name="EnemyIntentPanel" type="Control" unique_id=737000192]
+z_index = 50
+layout_mode = 3
+anchors_preset = 0
+offset_left = 10.0
+offset_top = 200.0
+offset_right = 310.0
+offset_bottom = 600.0
+
+[node name="Bg" type="ColorRect" parent="." unique_id=2004608271]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 0.55)
+
+[node name="Scroll" type="ScrollContainer" parent="." unique_id=210949372]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 6.0
+offset_top = 6.0
+offset_right = -6.0
+offset_bottom = -6.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 3
+
+[node name="Rows" type="VBoxContainer" parent="Scroll" unique_id=48663181]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 6

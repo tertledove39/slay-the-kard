@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://556tkfk016bn"]
 
-[ext_resource type="Script" path="res://tests/HqDeathTest.cs" id="1"]
+[ext_resource type="Script" uid="uid://bhlvd47h2tn3d" path="res://tests/HqDeathTest.cs" id="1"]
 
-[node name="HqDeathTest" type="Node"]
+[node name="HqDeathTest" type="Node" unique_id=1029696579]
 script = ExtResource("1")

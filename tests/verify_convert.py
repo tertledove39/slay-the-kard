@@ -113,8 +113,10 @@ def main():
     # 曾经用过 6（KeepAspectCovered，保持比例裁掉多余）——卡背是方图、卡牌是 3:4，
     # 那样只铺一部分、上下留白。枚举值已用 Godot 读回来实测过（NOTICE 记过写错是静默生效的）。
     convert_back_block = card_scene.split('name="convertBack"')[1][:260]
-    results.append(check("stretch_mode = 0" in convert_back_block
-                         and "expand_mode = 1" in convert_back_block,
+    # 编辑器保存时会省略等于默认值的属性（stretch_mode 的默认值就是 0），
+    # 所以「没写」和「写 0」等价，都算 Scale。
+    scale_ok = "stretch_mode = 0" in convert_back_block or "stretch_mode" not in convert_back_block
+    results.append(check(scale_ok and "expand_mode = 1" in convert_back_block,
                          "Scale（拉伸填满）+ IgnoreSize（枚举值已用 Godot 实测）"))
     results.append(check("stretch_mode = 6" not in convert_back_block,
                          "没有退回 KeepAspectCovered（那会让卡背铺不满）"))

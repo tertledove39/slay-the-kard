@@ -15,7 +15,7 @@ public partial class MusicManager : Node
 
     /// <summary>战斗专属BGM槽位前缀，完整槽位名为 battleBGM_&lt;敌人预设名&gt;（如 battleBGM_DonBend）。</summary>
     public const string BattleBgmPrefix = "battleBGM_";
-    /// <summary>未配置战斗专属BGM时使用的通用战斗槽位。</summary>
+    /// <summary>通用战斗槽位名。仅作可显式请求的槽位：PlayBattleSlot 不再自动回退到它（没标记本关音乐就保持当前音乐）。</summary>
     public const string BattleSlot = "battle";
 
     /// <summary>槽位值为多首曲目时的分隔符。</summary>
@@ -71,12 +71,33 @@ public partial class MusicManager : Node
     }
 
     /// <summary>
-    /// 播放指定战斗的BGM：优先使用 battleBGM_&lt;敌人预设名&gt; 槽位，未配置时回退到通用 battle 槽位。
+    /// 播放指定战斗的BGM：**只有本关在 music.ini 里标了 `battleBGM_&lt;敌人预设名&gt;` 才切歌**；
+    /// 没标就保持当前音乐（老板要求：没标记本关音乐的关卡不要换歌）。
+    ///
+    /// 有标记时**立刻生效**：进战斗是硬切换，不能等世界地图/菜单那首放完
+    /// （否则战斗曲最长要等一整首歌、好几分钟才响，见 <see cref="PlaySlotNow"/>）。
     /// </summary>
     public void PlayBattleSlot(string enemyPreset)
     {
         string specific = BattleBgmPrefix + enemyPreset;
-        PlaySlot(HasSlot(specific) ? specific : BattleSlot);
+        if (!HasSlot(specific))
+        {
+            GD.Print($"{Time.GetDatetimeStringFromSystem()} MusicManager.cs: {specific} 未配置，保持当前音乐");
+            return;
+        }
+        PlaySlotNow(specific);
+    }
+
+    /// <summary>
+    /// 立刻切到指定槽位：清掉排队、直接起播。只给「进战斗」这种硬切换用；
+    /// 菜单 / 地图之间仍然走 <see cref="PlaySlot"/> 的「播完再切」。
+    /// </summary>
+    public void PlaySlotNow(string slot)
+    {
+        if (string.IsNullOrWhiteSpace(slot)) return;
+        if (!slotPaths.TryGetValue(slot, out string[] paths) || paths.Length == 0) return;
+        pendingSlot = "";
+        StartSlot(slot);
     }
 
     /// <summary>
@@ -249,8 +270,9 @@ public partial class MusicManager : Node
     {
         slotPaths.Clear();
         sfxPaths.Clear();
-        if (!FileAccess.FileExists(ConfigPath)) return;
-        string content = FileAccess.Open(ConfigPath, FileAccess.ModeFlags.Read).GetAsText();
+        var configPath = GameData.Resolve(ConfigPath);
+        if (!FileAccess.FileExists(configPath)) return;
+        string content = FileAccess.Open(configPath, FileAccess.ModeFlags.Read).GetAsText();
         var ini = new IniFile();
         using var stream = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(content));
         ini.Load(stream);

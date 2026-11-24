@@ -1,54 +1,102 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://cdian03cjp8el"]
 
-[ext_resource type="Script" path="res://bin/SettingsMenu.cs" id="1"]
-[ext_resource type="Texture2D" path="res://assest/table.jpeg" id="2"]
+[ext_resource type="Script" uid="uid://b22s1h68agf84" path="res://bin/SettingsMenu.cs" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://wrbrfhgr8uyg" path="res://assest/红军攻占柏林.png" id="2_background"]
+[ext_resource type="Texture2D" uid="uid://bptuxm1j8g20t" path="res://assest/设置_背景.png" id="3_panel"]
+[ext_resource type="Texture2D" uid="uid://da23r1nxw2d7j" path="res://assest/返回.png" id="4_back"]
 
-[node name="SettingsMenu" type="Control"]
+[node name="SettingsMenu" type="Control" unique_id=1761914431]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("1")
+script = ExtResource("1_script")
 
-[node name="Background" type="TextureRect" parent="."]
+[node name="Background" type="TextureRect" parent="." unique_id=685810932]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("2")
+mouse_filter = 2
+texture = ExtResource("2_background")
 expand_mode = 1
 stretch_mode = 6
-modulate = Color(0.45, 0.45, 0.45, 1)
+
+[node name="Dim" type="ColorRect" parent="." unique_id=1676222809]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.75)
+
+[node name="Panel" type="Control" parent="." unique_id=1678635206]
+anchors_preset = 0
+offset_left = 300.0
+offset_top = 95.0
+offset_right = 1300.0
+offset_bottom = 805.0
+
+[node name="Background" type="TextureRect" parent="Panel" unique_id=799532738]
+layout_mode = 0
+offset_right = 1000.0
+offset_bottom = 710.0
+mouse_filter = 2
+texture = ExtResource("3_panel")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="VolumeRows" type="Control" parent="Panel" unique_id=1099079827]
+anchors_preset = 0
+offset_right = 1000.0
+offset_bottom = 710.0
 mouse_filter = 2
 
-[node name="Title" type="Label" parent="."]
+[node name="VolumeSlider1" type="HSlider" parent="Panel/VolumeRows" unique_id=1794483061]
 layout_mode = 0
-offset_left = 540.0
-offset_top = 100.0
-offset_right = 1060.0
-offset_bottom = 170.0
-theme_override_colors/font_color = Color(1, 0.84, 0.2, 1)
-theme_override_font_sizes/font_size = 42
-text = "设置"
-horizontal_alignment = 1
+offset_left = 260.0
+offset_top = 386.0
+offset_right = 520.0
+offset_bottom = 420.0
+focus_mode = 0
 
-[node name="SettingsList" type="VBoxContainer" parent="."]
+[node name="VolumeSlider2" type="HSlider" parent="Panel/VolumeRows" unique_id=1878747259]
 layout_mode = 0
-offset_left = 530.0
-offset_top = 230.0
-offset_right = 1070.0
-offset_bottom = 650.0
-theme_override_constants/separation = 16
+offset_left = 260.0
+offset_top = 440.0
+offset_right = 520.0
+offset_bottom = 474.0
+focus_mode = 0
 
-[node name="Back" type="Button" parent="."]
+[node name="VolumeSlider3" type="HSlider" parent="Panel/VolumeRows" unique_id=1046608222]
 layout_mode = 0
-offset_left = 70.0
-offset_top = 790.0
-offset_right = 270.0
-offset_bottom = 850.0
-theme_override_font_sizes/font_size = 28
-text = "返回"
+offset_left = 260.0
+offset_top = 493.0
+offset_right = 520.0
+offset_bottom = 527.0
+focus_mode = 0
+
+[node name="VolumeSlider4" type="HSlider" parent="Panel/VolumeRows" unique_id=531937290]
+layout_mode = 0
+offset_left = 260.0
+offset_top = 543.0
+offset_right = 520.0
+offset_bottom = 577.0
+focus_mode = 0
+
+[node name="BackButton" type="TextureButton" parent="Panel" unique_id=236871057]
+layout_mode = 0
+offset_left = 740.0
+offset_top = 507.0
+offset_right = 860.0
+offset_bottom = 633.0
+pivot_offset = Vector2(60, 63)
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("4_back")
+ignore_texture_size = true
+stretch_mode = 5

@@ -38,6 +38,7 @@ public partial class HqDeathTest : Node
         await BaselineAsync();
         await CorruptedStateAsync();
         await HandCardStaysAliveAsync();
+        await HealAfterLethalAsync();
 
         GD.Print(_failed == 0 ? "\nResult: all passed" : $"\nResult: {_failed} failed");
         GetTree().Quit(_failed == 0 ? 0 : 1);
@@ -95,6 +96,38 @@ public partial class HqDeathTest : Node
 
         Check(card.getState() == CardState.inHand,
               $"丙 手牌没有被误杀（实际 state={card.getState()}）");
+        Free(field);
+    }
+
+    /// <summary>
+    /// 丁：**这一条就是老板那份日志的时序**（2026-10-08 23:01）。
+    ///
+    ///     [HQ-LETHAL] 总部 moscow 的血变成 -1（本次 -2）
+    ///     闪烁 defence: 当前值 = 2          ← -1 + 3，被治回来了
+    ///     （随后死亡检查跑，看到 +2，放过了它）
+    ///
+    /// 机理：`LoseDefence`（扣血）是**立刻**生效的，`Heal`（治疗）是**缓存**的，
+    /// 要等 `ProcessDeadUnitsOnceAsync` 里那句 `ExecChangeList()` 才落地。
+    /// 于是「先挨打、后回血」在同一批里互相抵消，判死那一步看到的永远是正数。
+    /// </summary>
+    private async Task HealAfterLethalAsync()
+    {
+        var field = await NewFieldAsync();
+        var hq = HqOf(field);
+
+        GD.Print(">>> 丁 时序复现：先打到负数，再排一个缓存的治疗");
+        await hq.LoseDefence(hq.ReadDefence() + 1);
+        Check(hq.ReadDefence() <= 0, $"丁 总部已经是负数（前提成立，血={hq.ReadDefence()}）");
+
+        // 缓存型治疗：要等 CheckIfAnyUnitDiedAsync 里那句 ExecChangeList 才落地
+        hq.AddChange(ChangeType.GetDefence, 3);
+        Check(hq.ReadDefence() <= 0, "丁 此刻血还是负数（治疗尚未落地）");
+
+        await (Task)field.GetType().GetMethod("CheckIfAnyUnitDiedAsync", Any).Invoke(field, null);
+        await FramesAsync(ObserveFrames);
+
+        Check(hq.getState() == CardState.destroyed,
+              $"丁 治疗救不回总部（实际 state={hq.getState()} 血={hq.ReadDefence()}）");
         Free(field);
     }
 

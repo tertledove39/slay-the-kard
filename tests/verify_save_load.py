@@ -110,22 +110,57 @@ def main():
     results.append(check("public static PauseMenu Show(Node host, PauseAction action1, PauseAction action2" in pause,
                          "两个动作**由调用方传入**（一个菜单服务战斗与世界地图）"))
     results.append(check("if (IsOpen) return null;" in pause, "已经开着就不会叠第二个"))
-    results.append(check("SettingRow.AddFloatSlider(list, item)" in pause
-                         and "SettingRow.AddFloatSlider(list, item)" in settings_menu,
-                         "音量滑条与设置界面**共用** SettingRow（不是第二份滑块实现）"))
+    results.append(check("SettingRow.ApplySliderTheme(slider)" in pause
+                         and "SettingRow.ApplySliderTheme(slider)" in settings_menu
+                         and "public static HSlider CreateFloatSlider" in row,
+                         "四根音量滑条与设置界面**共用** SettingRow 的滑块/导轨外观"))
+    results.append(check("slider.ValueChanged += value => SettingsManager.SetFloat(item.Key, (float)value);" in pause,
+                         "场景里的滑条在运行时绑到 SettingsManager（拖动立即生效）"))
     results.append(check("UiConfirm.AskAsync(this, text)" in pause,
                          "不可逆动作走共用的二次确认"))
     results.append(check("_confirming = true;" in pause,
                          "确认框开着时菜单的 ESC 让位（那时 ESC 是「取消」）"))
-    for node in ('name="Panel"', 'name="VolumeRows"', 'name="Actions"'):
+    for node in ('name="Panel"', 'name="VolumeRows"', 'name="AbandonButton"',
+                 'name="SaveQuitButton"', 'name="BackButton"'):
         results.append(check(node in pause_scene, f"pause_menu.tscn 里有 {node}"))
     # 场景层级与代码里的取节点路径必须一致 —— 写错了是运行时才炸的空引用
-    for path in ("Panel/Margin/Rows/Actions", "Panel/Margin/Rows/VolumeRows"):
-        last = path.split("/")[-1]
-        results.append(check(f'GetNode<VBoxContainer>("{path}")' in pause,
-                             f"代码按 {path} 取节点"))
-        results.append(check(f'name="{last}"' in pause_scene and path.count("/") == 3,
-                             f"场景里 {last} 就嵌在三层之下（层数对上）"))
+    results.append(check('GetNodeOrNull<Control>("Panel/VolumeRows")' in pause,
+                         "代码按 Panel/VolumeRows 取音量滑条容器"))
+    for i in range(1, 5):
+        results.append(check(f'name="VolumeSlider{i}" type="HSlider"' in pause_scene,
+                             f"pause_menu.tscn 里摆了第 {i} 根音量滑条（编辑器里看得见）"))
+    for asset in ("导轨.png", "游标.png"):
+        results.append(check(f'res://assest/{asset}' in row,
+                             f"SettingRow 用上了滑条素材 {asset}"))
+    results.append(check("AxisStretchMode.Stretch" in row and "AddThemeIconOverride(\"grabber\"" in row,
+                         "导轨用 StyleBoxTexture 拉伸、游标作为 grabber 图标"))
+    for node in ("AbandonButton", "SaveQuitButton", "BackButton"):
+        results.append(check(f'GetNodeOrNull<TextureButton>("Panel/{node}")' in pause,
+                             f"代码按 Panel/{node} 取图片按钮"))
+        results.append(check(f'name="{node}" type="TextureButton"' in pause_scene,
+                             f"场景里 {node} 是 TextureButton"))
+    # 参考图那套素材
+    for asset in ("设置_背景.png", "放弃.png", "保存并退出.png", "返回.png"):
+        results.append(check(f'path="res://assest/{asset}"' in pause_scene,
+                             f"pause_menu.tscn 用上了 {asset}"))
+    # 面板从屏幕下方飞入
+    results.append(check("FlyInDistance" in pause
+                         and 'TweenProperty(panel, "position", _restPosition, FlyInSeconds)' in pause,
+                         "面板从屏幕下方飞入（补间 Panel.Position）"))
+    # 关闭时滑回屏幕下方、淡出，播完才释放
+    results.append(check("private const float ExitSeconds" in pause
+                         and 'TweenProperty(panel, "position", target, ExitSeconds)' in pause,
+                         "关闭时面板滑回屏幕下方（出场补间）"))
+    results.append(check('tween.Finished += () => FinishExit(after);' in pause
+                         and "QueueFree();" in pause,
+                         "出场动画播完才释放节点"))
+    results.append(check("StartExit(action.OnPressed);" in pause,
+                         "动作按钮也先播出场动画、再执行动作"))
+    results.append(check((ROOT / "tests" / "SettingsPanelFlyInTest.cs").exists()
+                         and (ROOT / "tests" / "settings_panel_flyin_test.tscn").exists(),
+                         "进出场动画有真跑回归（tests/settings_panel_flyin_test.tscn）"))
+    results.append(check('UiButtonFx.Attach(back, spinOnPress: false);' in pause,
+                         "返回按钮用统一反馈且不旋转"))
 
     # ==================== ⑤ 两个界面各自的动作 ====================
     print("\n--- ⑤ 战斗 / 世界地图各传什么动作 ---")
@@ -156,10 +191,10 @@ def main():
     for name, text in (("战斗", battle), ("世界地图", worldmap)):
         results.append(check("escEvent.Keycode == Key.Escape && !PauseMenu.IsOpen" in text,
                              f"{name}：ESC 只在菜单没开时响应（不会一按就开了又关）"))
-        results.append(check('GetNodeOrNull<Button>("SettingsButton")' in text,
+        results.append(check('GetNodeOrNull<TextureButton>("SettingsButton")' in text,
                              f"{name}：左上角设置按钮接的是同一个入口"))
     for scene, name in ((battle_scene, "battleField"), (worldmap_scene, "worldMap")):
-        results.append(check('[node name="SettingsButton" type="Button"' in scene,
+        results.append(check('[node name="SettingsButton" type="TextureButton"' in scene,
                              f"{name}.tscn 里有左侧设置按钮节点（UI 写在场景里，不写死在代码里）"))
 
     # ==================== ⑦ 主菜单 ====================

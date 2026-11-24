@@ -74,27 +74,41 @@
 
 ### 卡牌层级（`ZIndex`）约定
 
-卡牌与特效的层级数字散在几个文件里，改之前先看这张表——**上界是硬约束**：
+卡牌与特效的层级数字散在几个文件里，改之前先看这张表。**老板要的顺序（从高到低）：
+弃牌相关动画卡牌 > 手牌 > 移动动画卡牌 > 场上的卡。**
 
 | 层 | 数字 | 写在哪 |
 |---|---|---|
-| 场上的普通卡 | 10 | `battlefield_.cs` 的 `RefreshAllCardDisplayOrder()` |
-| **阵亡/弃置动画中的卡** | 11..19（`DiscardZBase`..`DiscardZMax`） | 同上，经 `NextDiscardZIndex()` 取号 |
+| 场上的普通卡 | 10（`cardBase_.ZIndexField`） | `battlefield_.cs` 的 `RefreshAllCardDisplayOrder()` |
 | **飞掠/空袭抬起的卡** | 12（`FlyingEffect.TopZIndex`） | `core_logic/FlyingEffect.cs` |
-| **手牌** | 20 | `RefreshAllCardDisplayOrder()` |
-| 悬停的手牌 | 30 | 同上 |
-| 选项 UI 里的卡 | 40 | 同上 |
+| **移动中的卡** | 15（`cardBase_.ZIndexMoving`） | `cardBase_.MoveToPosition()` 期间抬起，结束恢复原层级 |
+| **手牌** | 20（`cardBase_.ZIndexHand`） | `RefreshAllCardDisplayOrder()` / `SetHover` / `ResetVisualsInstant` |
+| **阵亡/弃置动画中的卡** | 21..29（`DiscardZBase`..`DiscardZMax`） | `battlefield_.cs`，经 `NextDiscardZIndex()` 取号 |
+| 悬停的手牌 | 30 | `SetHover` |
+| 选项 UI 里的卡 | 40 | `RefreshAllCardDisplayOrder()` |
 | 正被拖拽的卡 | 100 | `cardNowChoose.ZIndex` |
 | 控制台 / 顶层 UI | 1000 | 同上 |
 
-**唯一的不变式：除了拖拽与选项 UI，任何「临时浮起来」的卡都必须低于手牌 20。**
-手牌是玩家随时要点的东西，被盖住就没法操作了。
+**不变式**：手牌（20）必须压在所有**场上卡**（10）与**移动中的卡**（15）上面——
+手牌是玩家随时要点的东西，被场上的卡盖住就没法操作了（`SetHover(false)` 曾把手牌写死成
+`ZIndex = 10`，于是手牌和场上卡同层、再按子节点顺序排，手牌就沉到了下面）。
+弃牌动画（21..29）按老板要求压在手牌上面，但必须低于悬停手牌（30）。
 
-三条踩过的坑：
+移动中的卡（`isMoving`）在 `MoveToPosition()` 期间抬到 15（手牌在换牌界面里移动时留在 20），
+并让 `RefreshAllCardDisplayOrder()` 跳过它；移动结束**按当前状态**回到手牌 20 / 场上 10
+——**不能恢复「移动前的层级」**：手牌出牌落地前是 20，恢复回去会让刚部署的单位一直停在
+手牌层、压在手牌上面。`setState()` 也会同步层级（移动中与拖拽中除外）。
+悬停状态结束（`SetHover`）与 `ResetVisualsInstant()` 同样按状态回层，不会把手牌打回 10；
+`SetHover` 把层级设置放在「视觉状态没变化」的短路**之前**，保证鼠标指向的手牌始终在最上层。
+
+踩过的坑：
 
 - `_discardZCounter` 曾经是 `= 50` 且无限自增——弃牌动画整段压在**手牌上面**。
-  现在改成 `[DiscardZBase, DiscardZMax]` 区间内取号并**封顶**（宁可几张同层），
+  后来改成 `[11, 19]`（手牌下面），与老板要求的顺序相反；现在改成 `[21, 29]`：
+  弃牌动画 > 手牌，但仍低于悬停手牌 30。区间取号**封顶**（宁可几张同层），
   每批弃置前由 `ResetDiscardZCounter()` 重置。
+- `SetHover(false)` 曾经写死 `ZIndex = 10`：手牌悬停移出后掉到和场上卡同层，
+  再按子节点顺序排就沉到场上卡下面了。现在按 `state == inHand` 回到 20。
 - 飞掠抬起的卡曾经在场景里写死 `TopZIndex = 200`。**场景值优先于 C# 默认值**，
   所以改 C# 默认值不会立刻生效——要连场景里那一行一起改（或删掉让它吃默认值）。
 - **改过层级的特效，收尾时必须把 `_displayOrderDirty` 标脏**，光还原自己存的那个值是

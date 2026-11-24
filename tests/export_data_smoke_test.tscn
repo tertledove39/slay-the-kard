@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://b2k20spvx732d"]
+
+[ext_resource type="Script" uid="uid://7ayvn1pek2ut" path="res://tests/ExportDataSmokeTest.cs" id="1"]
+
+[node name="ExportDataSmokeTest" type="Node" unique_id=1981700340]
+script = ExtResource("1")

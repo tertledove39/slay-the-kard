@@ -1,13 +1,13 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://di2p0hkbvtfr3"]
 
-[ext_resource type="Script" path="res://core_logic/AirStrikeEffect.cs" id="1"]
+[ext_resource type="Script" uid="uid://cthol7lx50r8y" path="res://core_logic/AirStrikeEffect.cs" id="1"]
 
-[node name="AirStrikeEffect" type="Control"]
+[node name="AirStrikeEffect" type="Control" unique_id=883954198]
 layout_mode = 3
 anchors_preset = 0
 mouse_filter = 2
 script = ExtResource("1")
 SwaySecondsPerCycle = 0.5
 
-[node name="Sfx" type="AudioStreamPlayer" parent="."]
+[node name="Sfx" type="AudioStreamPlayer" parent="." unique_id=1544980865]
 bus = &"SFX"

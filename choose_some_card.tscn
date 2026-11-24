@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3 uid="uid://cb4k4ykrsp4td"]
+[gd_scene format=3 uid="uid://cb4k4ykrsp4td"]
 
 [ext_resource type="Script" uid="uid://bjqud8vlr1lce" path="res://ChooseSomeCard.cs" id="1_ffn3x"]
 
-[node name="chooseSomeCard" type="Control"]
+[node name="chooseSomeCard" type="Control" unique_id=1982742693]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -12,17 +12,16 @@ grow_vertical = 2
 mouse_filter = 1
 script = ExtResource("1_ffn3x")
 
-[node name="OverlayMask" type="ColorRect" parent="."]
+[node name="OverlayMask" type="ColorRect" parent="." unique_id=1528016010]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 0
 color = Color(0.08, 0.08, 0.08, 0.72)
 
-[node name="Button" type="Button" parent="."]
+[node name="Button" type="Button" parent="." unique_id=1554694771]
 visible = false
 layout_mode = 0
 offset_left = 65.0
@@ -33,7 +32,7 @@ theme_override_font_sizes/font_size = 60
 text = "back
 "
 
-[node name="Label" type="Label" parent="."]
+[node name="Label" type="Label" parent="." unique_id=1421376141]
 layout_mode = 0
 offset_left = 608.0
 offset_top = 35.0

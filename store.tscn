@@ -1,21 +1,31 @@
-[gd_scene load_steps=7 format=3 uid="uid://6suxyjaets1n"]
+[gd_scene format=3 uid="uid://6suxyjaets1n"]
 
 [ext_resource type="Script" uid="uid://c5mlycfbeuwpg" path="res://Store.cs" id="1_s3f3m"]
 [ext_resource type="Texture2D" uid="uid://ib0pgdgl56xr" path="res://assest/商店.png" id="1_x7ts4"]
 [ext_resource type="PackedScene" uid="uid://bc1bwysmnoo2o" path="res://bin/cardbase.tscn" id="2_s3f3m"]
 [ext_resource type="Texture2D" uid="uid://djcd44l3eitkd" path="res://assest/refresh.png" id="3_jdgcu"]
+[ext_resource type="Texture2D" uid="uid://da23r1nxw2d7j" path="res://assest/返回.png" id="4_back"]
 
 [sub_resource type="FontFile" id="FontFile_sxxsk"]
-cache/0/60/0/ascent = 0.0
-cache/0/60/0/descent = 0.0
-cache/0/60/0/underline_position = 0.0
-cache/0/60/0/underline_thickness = 0.0
-cache/0/60/0/scale = 1.0
+cache/0/variation_coordinates = {}
+cache/0/face_index = 0
+cache/0/embolden = 0.0
+cache/0/transform = Transform2D(1, 0, 0, 1, 0, 0)
+cache/0/spacing_top = 0
+cache/0/spacing_bottom = 0
+cache/0/spacing_space = 0
+cache/0/spacing_glyph = 0
+cache/0/baseline_offset = 0.0
 cache/0/16/0/ascent = 0.0
 cache/0/16/0/descent = 0.0
 cache/0/16/0/underline_position = 0.0
 cache/0/16/0/underline_thickness = 0.0
 cache/0/16/0/scale = 1.0
+cache/0/60/0/ascent = 0.0
+cache/0/60/0/descent = 0.0
+cache/0/60/0/underline_position = 0.0
+cache/0/60/0/underline_thickness = 0.0
+cache/0/60/0/scale = 1.0
 cache/0/80/0/ascent = 0.0
 cache/0/80/0/descent = 0.0
 cache/0/80/0/underline_position = 0.0
@@ -26,7 +36,7 @@ cache/0/80/0/scale = 1.0
 font = SubResource("FontFile_sxxsk")
 font_size = 80
 
-[node name="Control" type="Control"]
+[node name="Control" type="Control" unique_id=996026179]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -35,13 +45,13 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_s3f3m")
 
-[node name="backGround" type="TextureRect" parent="."]
+[node name="backGround" type="TextureRect" parent="." unique_id=1583954656]
 layout_mode = 0
 offset_right = 1600.0
 offset_bottom = 900.0
 texture = ExtResource("1_x7ts4")
 
-[node name="Label" type="Label" parent="."]
+[node name="Label" type="Label" parent="." unique_id=826677767]
 layout_mode = 0
 offset_left = 115.0
 offset_top = 57.0
@@ -50,7 +60,7 @@ offset_bottom = 140.0
 text = "后勤部"
 label_settings = SubResource("LabelSettings_a4gqu")
 
-[node name="card1" parent="." instance=ExtResource("2_s3f3m")]
+[node name="card1" parent="." unique_id=159328227 instance=ExtResource("2_s3f3m")]
 layout_mode = 1
 anchor_left = -0.103125
 anchor_top = -0.5711111
@@ -61,7 +71,7 @@ offset_top = 599.0
 offset_right = 685.8
 offset_bottom = 598.69995
 
-[node name="card2" parent="." instance=ExtResource("2_s3f3m")]
+[node name="card2" parent="." unique_id=746992650 instance=ExtResource("2_s3f3m")]
 layout_mode = 1
 anchor_left = -0.36152345
 anchor_top = -1.0865926
@@ -72,7 +82,7 @@ offset_top = 1062.9333
 offset_right = 1349.2375
 offset_bottom = 1062.6333
 
-[node name="card3" parent="." instance=ExtResource("2_s3f3m")]
+[node name="card3" parent="." unique_id=1095919474 instance=ExtResource("2_s3f3m")]
 layout_mode = 1
 anchor_left = -0.97300047
 anchor_top = -1.9712051
@@ -83,7 +93,7 @@ offset_top = 1859.0846
 offset_right = 2577.6008
 offset_bottom = 1858.7845
 
-[node name="card4" parent="." instance=ExtResource("2_s3f3m")]
+[node name="card4" parent="." unique_id=1693158250 instance=ExtResource("2_s3f3m")]
 layout_mode = 1
 anchor_left = -0.9383984
 anchor_top = -0.6221483
@@ -94,7 +104,7 @@ offset_top = 1059.9335
 offset_right = 1602.2375
 offset_bottom = 1059.6334
 
-[node name="card5" parent="." instance=ExtResource("2_s3f3m")]
+[node name="card5" parent="." unique_id=331821168 instance=ExtResource("2_s3f3m")]
 layout_mode = 1
 anchor_left = -0.36152345
 anchor_top = -1.0865926
@@ -105,7 +115,7 @@ offset_top = 1477.9333
 offset_right = 929.23755
 offset_bottom = 1477.6333
 
-[node name="card6" parent="." instance=ExtResource("2_s3f3m")]
+[node name="card6" parent="." unique_id=2032170095 instance=ExtResource("2_s3f3m")]
 layout_mode = 1
 anchor_left = -0.97300047
 anchor_top = -1.9712051
@@ -116,7 +126,7 @@ offset_top = 2274.0845
 offset_right = 2157.601
 offset_bottom = 2273.7847
 
-[node name="card7" parent="." instance=ExtResource("2_s3f3m")]
+[node name="card7" parent="." unique_id=422278138 instance=ExtResource("2_s3f3m")]
 layout_mode = 1
 anchor_left = -0.97300047
 anchor_top = -1.9712051
@@ -127,7 +137,7 @@ offset_top = 2274.0845
 offset_right = 2407.6016
 offset_bottom = 2273.7847
 
-[node name="refresh" type="TextureButton" parent="."]
+[node name="refresh" type="TextureButton" parent="." unique_id=84839837]
 layout_mode = 0
 offset_left = 1188.0
 offset_top = 530.0
@@ -139,16 +149,19 @@ texture_hover = ExtResource("3_jdgcu")
 texture_disabled = ExtResource("3_jdgcu")
 texture_focused = ExtResource("3_jdgcu")
 
-[node name="Back" type="Button" parent="."]
+[node name="Back" type="TextureButton" parent="." unique_id=1127955937]
 layout_mode = 0
 offset_left = 1396.0
 offset_top = 74.0
 offset_right = 1518.0
 offset_bottom = 151.0
-theme_override_font_sizes/font_size = 50
-text = "back"
+pivot_offset = Vector2(61, 38.5)
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("4_back")
+ignore_texture_size = true
+stretch_mode = 5
 
-[node name="Label2" type="Label" parent="."]
+[node name="Label2" type="Label" parent="." unique_id=2088279323]
 layout_mode = 0
 offset_left = 1233.0
 offset_top = 681.0
@@ -157,10 +170,7 @@ offset_bottom = 736.0
 theme_override_font_sizes/font_size = 40
 text = "5"
 
-[connection signal="pressed" from="refresh" to="." method="_on_texture_button_pressed"]
-[connection signal="pressed" from="Back" to="." method="_on_back_pressed"]
-
-[node name="BuyHp" type="Button" parent="."]
+[node name="BuyHp" type="Button" parent="." unique_id=798647251]
 layout_mode = 0
 offset_left = 1120.0
 offset_top = 750.0
@@ -168,3 +178,6 @@ offset_right = 1400.0
 offset_bottom = 804.0
 theme_override_font_sizes/font_size = 26
 text = "买血 200"
+
+[connection signal="pressed" from="refresh" to="." method="_on_texture_button_pressed"]
+[connection signal="pressed" from="Back" to="." method="_on_back_pressed"]

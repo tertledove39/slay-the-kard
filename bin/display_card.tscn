@@ -1,8 +1,9 @@
-[gd_scene load_steps=2 format=3 uid="uid://c64nses7n5n4i"]
+[gd_scene format=3 uid="uid://c64nses7n5n4i"]
 
 [ext_resource type="Script" uid="uid://criakdhkt5suh" path="res://DisplayCard.cs" id="1_gs8ea"]
+[ext_resource type="Texture2D" uid="uid://da23r1nxw2d7j" path="res://assest/返回.png" id="2_back"]
 
-[node name="displayCard" type="Control"]
+[node name="displayCard" type="Control" unique_id=11781637]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -11,13 +12,17 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_gs8ea")
 
-[node name="Camera2D" type="Camera2D" parent="."]
+[node name="Camera2D" type="Camera2D" parent="." unique_id=717891101]
 position = Vector2(800, 450)
 
-[node name="Button" type="Button" parent="."]
+[node name="Button" type="TextureButton" parent="." unique_id=131887582]
 layout_mode = 0
 offset_left = 91.0
 offset_top = 616.0
-offset_right = 287.0
-offset_bottom = 743.0
-text = "返回"
+offset_right = 211.0
+offset_bottom = 742.0
+pivot_offset = Vector2(60, 63)
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("2_back")
+ignore_texture_size = true
+stretch_mode = 5

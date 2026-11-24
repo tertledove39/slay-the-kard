@@ -1,0 +1,22 @@
+[gd_scene format=3 uid="uid://cqfal6setesuk"]
+
+[node name="EnemyIntentRow" type="HBoxContainer" unique_id=1666776729]
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Icon" type="TextureRect" parent="." unique_id=577415743]
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 4
+
+[node name="Text" type="Label" parent="." unique_id=750418214]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 1
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 14
+vertical_alignment = 1
+autowrap_mode = 3

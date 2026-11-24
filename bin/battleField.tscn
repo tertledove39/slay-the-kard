@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3 uid="uid://evqf3f0uq3ao"]
+[gd_scene format=3 uid="uid://evqf3f0uq3ao"]
 
 [ext_resource type="Script" uid="uid://bddqh2hovnp6b" path="res://bin/battlefield_.cs" id="1_8yftg"]
 [ext_resource type="Texture2D" uid="uid://chj5lq5e5hl7b" path="res://assest/table.jpeg" id="2_h5p18"]
@@ -12,6 +12,8 @@
 [ext_resource type="Script" uid="uid://ceefw2hlywr3l" path="res://bin/Cardbase.cs" id="9_uwbmh"]
 [ext_resource type="Script" uid="uid://fcjignj7pq5c" path="res://End.cs" id="11_h5p18"]
 [ext_resource type="PackedScene" path="res://bin/settlement_panel.tscn" id="12_settle"]
+[ext_resource type="Texture2D" uid="uid://bld20lb7agkfc" path="res://assest/设置.png" id="16_gear"]
+[ext_resource type="Texture2D" uid="uid://quye3ue40t20" path="res://assest/卡组.png" id="17_deck"]
 
 [sub_resource type="Environment" id="Environment_3l6eg"]
 background_mode = 3
@@ -26,16 +28,16 @@ adjustment_enabled = true
 [sub_resource type="LabelSettings" id="LabelSettings_ai4ba"]
 font = ExtResource("4_bmei2")
 font_size = 145
-font_color = Color(1.4147556, 1.0323269, 0, 1)
+font_color = Color(1.0954857, 0.8046836, 0, 1)
 
 [sub_resource type="LabelSettings" id="LabelSettings_ac2xb"]
 font = ExtResource("4_bmei2")
 font_size = 130
-font_color = Color(1.3729618, 1.0126046, 0, 1)
+font_color = Color(1, 0.73333335, 0, 1)
 outline_size = 12
 outline_color = Color(1, 0.7254902, 0, 1)
 
-[node name="BattleField" type="Control"]
+[node name="BattleField" type="Control" unique_id=1682352351]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -48,25 +50,25 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_8yftg")
 
-[node name="environmentLight" type="WorldEnvironment" parent="."]
+[node name="environmentLight" type="WorldEnvironment" parent="." unique_id=66115734]
 environment = SubResource("Environment_3l6eg")
 camera_attributes = SubResource("CameraAttributesPractical_6p26e")
 
-[node name="backGround" type="Sprite2D" parent="."]
+[node name="backGround" type="Sprite2D" parent="." unique_id=1057149497]
 z_index = -8
 position = Vector2(813, 438)
 scale = Vector2(0.64166665, 0.64166665)
 texture = ExtResource("2_h5p18")
 
-[node name="battleSound" type="AudioStreamPlayer" parent="."]
+[node name="battleSound" type="AudioStreamPlayer" parent="." unique_id=1178344017]
 stream = ExtResource("3_ght0g")
 bus = &"SFX"
 
-[node name="deadSound" type="AudioStreamPlayer" parent="."]
+[node name="deadSound" type="AudioStreamPlayer" parent="." unique_id=90156236]
 stream = ExtResource("4_h5p18")
 bus = &"SFX"
 
-[node name="point" type="Label" parent="."]
+[node name="point" type="Label" parent="." unique_id=880003006]
 z_index = 100
 layout_mode = 0
 offset_left = 23.0
@@ -76,7 +78,7 @@ offset_bottom = 701.0
 text = "1"
 label_settings = SubResource("LabelSettings_ai4ba")
 
-[node name="pointMax" type="Label" parent="."]
+[node name="pointMax" type="Label" parent="." unique_id=867694936]
 z_index = 100
 layout_mode = 0
 offset_left = 159.0
@@ -86,7 +88,7 @@ offset_bottom = 861.0
 text = "1"
 label_settings = SubResource("LabelSettings_ai4ba")
 
-[node name="charleft" type="Label" parent="."]
+[node name="charleft" type="Label" parent="." unique_id=1798298988]
 z_index = 100
 layout_mode = 0
 offset_left = 131.0
@@ -96,8 +98,8 @@ offset_bottom = 763.0
 text = "/"
 label_settings = SubResource("LabelSettings_ac2xb")
 
-[node name="NextTurnButton" type="TextureButton" parent="."]
-modulate = Color(2.170161, 2.170161, 2.170161, 1)
+[node name="NextTurnButton" type="TextureButton" parent="." unique_id=289090690]
+modulate = Color(1.6687808, 1.6687808, 1.6687808, 1)
 z_index = 100
 layout_mode = 0
 offset_left = 1392.0
@@ -108,100 +110,100 @@ texture_normal = ExtResource("5_yx2c1")
 texture_pressed = ExtResource("6_pdf0m")
 texture_disabled = ExtResource("7_lxbgj")
 
-[node name="SettingsButton" type="Button" parent="."]
+[node name="SettingsButton" type="TextureButton" parent="." unique_id=352974288]
 z_index = 1000
 layout_mode = 0
-offset_left = 10.0
-offset_top = 10.0
-offset_right = 100.0
-offset_bottom = 46.0
-theme_override_font_sizes/font_size = 24
-text = "设置"
+offset_left = 26.0
+offset_top = 26.0
+offset_right = 74.0
+offset_bottom = 74.0
+scale = Vector2(1.2, 1.2)
+pivot_offset = Vector2(24, 24)
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("16_gear")
+ignore_texture_size = true
+stretch_mode = 5
 
-[node name="Place1" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place1" parent="." unique_id=1088249549 instance=ExtResource("8_r58wv")]
 position = Vector2(270, 20)
 
-[node name="Place2" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place2" parent="." unique_id=2085607280 instance=ExtResource("8_r58wv")]
 position = Vector2(470, 20)
 
-[node name="Place3" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place3" parent="." unique_id=847888448 instance=ExtResource("8_r58wv")]
 position = Vector2(670, 20)
 
-[node name="Place4" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place4" parent="." unique_id=618804016 instance=ExtResource("8_r58wv")]
 position = Vector2(870, 20)
 
-[node name="Place5" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place5" parent="." unique_id=937800389 instance=ExtResource("8_r58wv")]
 position = Vector2(1070, 20)
 
-[node name="Place6" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place6" parent="." unique_id=728308989 instance=ExtResource("8_r58wv")]
 position = Vector2(270, 270)
 
-[node name="Place7" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place7" parent="." unique_id=315440151 instance=ExtResource("8_r58wv")]
 position = Vector2(470, 270)
 
-[node name="Place8" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place8" parent="." unique_id=788302563 instance=ExtResource("8_r58wv")]
 position = Vector2(670, 270)
 
-[node name="Place9" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place9" parent="." unique_id=1691967455 instance=ExtResource("8_r58wv")]
 position = Vector2(870, 270)
 
-[node name="Place10" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place10" parent="." unique_id=740363210 instance=ExtResource("8_r58wv")]
 position = Vector2(1070, 270)
 
-[node name="Place11" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place11" parent="." unique_id=982365981 instance=ExtResource("8_r58wv")]
 position = Vector2(270, 520)
 
-[node name="Place12" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place12" parent="." unique_id=1158740213 instance=ExtResource("8_r58wv")]
 position = Vector2(470, 520)
 
-[node name="Place13" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place13" parent="." unique_id=813377389 instance=ExtResource("8_r58wv")]
 position = Vector2(670, 520)
 
-[node name="Place14" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place14" parent="." unique_id=1044197692 instance=ExtResource("8_r58wv")]
 position = Vector2(870, 520)
 
-[node name="Place15" parent="." instance=ExtResource("8_r58wv")]
+[node name="Place15" parent="." unique_id=2078095874 instance=ExtResource("8_r58wv")]
 position = Vector2(1070, 520)
 
-[node name="validCardArea" type="Control" parent="."]
+[node name="validCardArea" type="Control" parent="." unique_id=268050161]
 anchors_preset = 0
 offset_left = 270.0
 offset_top = 20.0
 offset_right = 1235.0
 offset_bottom = 738.0
 
-[node name="Cardbase" type="Node2D" parent="."]
+[node name="Cardbase" type="Node2D" parent="." unique_id=1717798285]
 z_as_relative = false
 script = ExtResource("9_uwbmh")
 
-[node name="Marker2D" type="Marker2D" parent="Cardbase"]
+[node name="Marker2D" type="Marker2D" parent="Cardbase" unique_id=1640509378]
 
-[node name="Camera" type="Camera2D" parent="."]
+[node name="Camera" type="Camera2D" parent="." unique_id=913515673]
 position = Vector2(804, 437)
 
-[node name="end" type="CanvasLayer" parent="."]
+[node name="end" type="CanvasLayer" parent="." unique_id=1118203997]
 script = ExtResource("11_h5p18")
 
-[node name="SettlementOverlay" parent="end" instance=ExtResource("12_settle")]
+[node name="SettlementOverlay" parent="end" unique_id=2126499518 instance=ExtResource("12_settle")]
 
-[node name="img" type="Sprite2D" parent="end"]
+[node name="img" type="Sprite2D" parent="end" unique_id=2017187846]
 
-[node name="Button" type="Button" parent="."]
+[node name="DeckButton" type="TextureButton" parent="." unique_id=1734648672]
 layout_mode = 0
-offset_left = 1427.0
-offset_top = 268.0
-offset_right = 1535.0
-offset_bottom = 360.0
-text = "test"
-
-[node name="Button2" type="Button" parent="."]
-layout_mode = 0
-offset_left = 1459.0
-offset_top = 752.0
-offset_right = 1534.0
-offset_bottom = 804.0
-text = "打开牌堆"
+offset_left = 1449.0
+offset_top = 733.0
+offset_right = 1497.0
+offset_bottom = 781.0
+scale = Vector2(3, 3)
+pivot_offset = Vector2(24, 24)
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("17_deck")
+ignore_texture_size = true
+stretch_mode = 5
 
 [connection signal="pressed" from="NextTurnButton" to="." method="OnNextTurnButtonPressed"]
-[connection signal="pressed" from="Button" to="." method="TestButtonPressed"]
-[connection signal="pressed" from="Button2" to="." method="OnButtonTest2Pressed"]
+[connection signal="pressed" from="DeckButton" to="." method="OnDeckButtonPressed"]

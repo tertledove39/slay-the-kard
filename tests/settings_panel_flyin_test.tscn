@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://ddk6o0uy6k6n0"]
+
+[ext_resource type="Script" uid="uid://c5qylnoexe3bg" path="res://tests/SettingsPanelFlyInTest.cs" id="1"]
+
+[node name="SettingsPanelFlyInTest" type="Node" unique_id=1359386979]
+script = ExtResource("1")

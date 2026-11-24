@@ -315,12 +315,10 @@
 
 ### 字体
 
-| 函数 | 行数 | 说明 |
-|------|------|------|
-| `AdjustFontSizeToFit(label)` | 1332 | CJK字符计数估算调整Label字号 |
-| `FindBestFontSizeForLabel(...)` | 1378 | Label字号二分搜索(已弃用,保留备用) |
-| `AdjustRichTextFontSizeToFit(label)` | 1423 | 二分调整RichTextLabel字号 |
-| `FindBestFontSizeForRichText(...)` | 1440 | RichTextLabel字号二分搜索 |
+> 卡名/描述的「自动缩放字号」已移除（`AdjustFontSizeToFit` / `FindBestFontSizeForLabel` /
+> `AdjustRichTextFontSizeToFit` / `FindBestFontSizeForRichText` 四个函数及刷新缓存一并删除）。
+> 现在字号完全由场景决定：卡名用 `cardbase.tscn` 里 `LabelSettings_dte16` 的 `font_size = 23`
+> （+ `resize_font_to_fit`），描述用 RichTextLabel 的主题默认字号。
 
 ### 变更缓冲
 
