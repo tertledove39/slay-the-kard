@@ -21,6 +21,7 @@ config/icon="res://icon.svg"
 DialogueManager="*res://addons/dialogue_manager/dialogue_manager.gd"
 GameDialogue="*res://core_logic/GameDialogue.cs"
 MusicManager="*res://core_logic/MusicManager.cs"
+Scene="*uid://cuyaw455wvvbb"
 
 [debug]
 
@@ -45,6 +46,10 @@ project/assembly_name="road_to_berlin"
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/dialogue_manager/plugin.cfg")
+
+[gui]
+
+fonts/compatibility/msdf_legacy_scaling=true
 
 [internationalization]
 

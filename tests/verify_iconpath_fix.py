@@ -68,16 +68,18 @@ def test3_battlefield_iconpath_consistency():
     bf_content = read_file(os.path.join(BASE, 'bin', 'battlefield_.cs'))
     wm_content = read_file(os.path.join(BASE, 'bin', 'WorldMap.cs'))
 
-    bf_has = 'IconPath' in bf_content and 'icon' in bf_content
+    # 卡牌数据已集中到 WorldMap.LoadCardDataCache（battlefield 冷启动也复用它），
+    # 所以 battlefield_.cs 只允许通过这个入口拿数据，不再自己解析 card.ini。
+    bf_has = 'WorldMap.LoadCardDataCache' in bf_content
     wm_has = 'IconPath' in wm_content and 'icon' in wm_content
 
     if not bf_has:
-        print("[FAIL] 测试3: battlefield_.cs 缺少 IconPath 赋值")
+        print("[FAIL] 测试3: battlefield_.cs 没有复用 WorldMap.LoadCardDataCache")
         return False
     if not wm_has:
         print("[FAIL] 测试3: WorldMap.cs 缺少 IconPath 赋值")
         return False
-    print("[PASS] 测试3: battlefield_.cs 和 WorldMap.cs 均设置 IconPath")
+    print("[PASS] 测试3: battlefield_.cs 复用 WorldMap 的卡牌数据入口，WorldMap 设置 IconPath")
     return True
 
 

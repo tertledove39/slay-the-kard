@@ -21,9 +21,20 @@ public partial class EventScene : CanvasLayer
     /// <summary>悬浮预览面板的场景路径</summary>
     private const string PreviewScenePath = "res://bin/event_card_preview.tscn";
 
+    /// <summary>事件界面静态结构（暗幕/配图/标题栏/滚动区/选项容器）所在场景</summary>
+    private const string ScenePath = "res://bin/event_scene.tscn";
+
     /// <summary>左侧事件配图宽度（像素）</summary>
     private const float ImageWidth = 400f;
     private const float ImageHeight = 600f;
+
+    private ColorRect _dim;
+    private TextureRect _image;
+    private ColorRect _titleBg;
+    private Label _title;
+    private ScrollContainer _scroll;
+    private RichTextLabel _desc;
+    private VBoxContainer _choices;
 
     /// <summary>
     /// 静态入口：在parent节点上创建EventScene叠加层并运行事件流程。
@@ -45,7 +56,15 @@ public partial class EventScene : CanvasLayer
         // 「点了事件什么都不发生」，而且 `_eventOverlayActive` 永远停在 true，
         // 地图从此点不动（见 BUGS.md #58）。
         var host = map ?? parent;
-        var scene = new EventScene { Layer = 2 };
+
+        // 界面结构在 event_scene.tscn 里，这里只实例化、挂到 host 上
+        var scene = ResourceLoader.Load<PackedScene>(ScenePath)?.Instantiate() as EventScene;
+        if (scene == null)
+        {
+            GD.PushError("[EventScene] 场景加载失败: " + ScenePath);
+            map?.ExitEventOverlay();
+            return;
+        }
         host.AddChild(scene);
 
         // 事件期间收起任务选择面板，但**保留**本次抽到的那一批（走 CloseMissionPanel
@@ -96,77 +115,55 @@ public partial class EventScene : CanvasLayer
             AddChild(_cardPreview);
         }
 
-        // 暗幕只负责压暗，**不拦截鼠标**：事件期间玩家要能点到世界地图上的
-        // 商店与卡组按钮（那两个弹层分别在 Layer 10 与 Layer 2 后加，天然盖在事件之上）。
-        // 挡点击的活交给 WorldMap.EnterEventOverlay()：它把区域按钮锁掉，
-        // 避免点到事件背后的区域又开一个任务面板。
-        var bg = new ColorRect();
-        bg.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        bg.Color = new Color(0, 0, 0, 0.75f);
-        bg.MouseFilter = Control.MouseFilterEnum.Ignore;
-        AddChild(bg);
-
+        // 静态 UI（暗幕/配图/标题栏/滚动区/选项容器）都在 event_scene.tscn 里；
+        // 这里只按事件数据填充内容，并按视口摆位。
         var viewSize = GetViewport().GetVisibleRect().Size;
         float totalW = ImageWidth + 40 + 500; // 图片 + 间距 + 文字区
         float startX = (viewSize.X - totalW) / 2;
         float startY = 60;
+        float textX = startX + ImageWidth + 40;
+        float textAreaH = ImageHeight - 200;
 
-        // --- 左侧事件图片 ---
-        var imgRect = new TextureRect();
-        imgRect.Position = new Vector2(startX, startY);
-        imgRect.Size = new Vector2(ImageWidth, ImageHeight);
-        imgRect.StretchMode = TextureRect.StretchModeEnum.Scale;
-        if (ResourceLoader.Exists(_event.Image))
-            imgRect.Texture = ResourceLoader.Load<Texture2D>(_event.Image);
-        else
-            imgRect.SelfModulate = new Color(0.3f, 0.3f, 0.3f);
-        AddChild(imgRect);
+        _dim = GetNode<ColorRect>("Dim");
+        _image = GetNode<TextureRect>("Image");
+        _titleBg = GetNode<ColorRect>("TitleBg");
+        _title = GetNode<Label>("Title");
+        _scroll = GetNode<ScrollContainer>("Scroll");
+        _desc = GetNode<RichTextLabel>("Scroll/Description");
+        _choices = GetNode<VBoxContainer>("Choices");
+
+        // --- 左侧事件配图 ---
+        _image.Position = new Vector2(startX, startY);
+        _image.Size = new Vector2(ImageWidth, ImageHeight);
+        _image.Texture = ResourceLoader.Exists(_event.Image)
+            ? ResourceLoader.Load<Texture2D>(_event.Image)
+            : null;
+        if (_image.Texture == null)
+            _image.SelfModulate = new Color(0.3f, 0.3f, 0.3f);
 
         // --- 上方标题栏 ---
-        var titleBg = new ColorRect();
-        titleBg.Position = new Vector2(startX, startY - 44);
-        titleBg.Size = new Vector2(totalW, 40);
-        titleBg.Color = new Color(0.1f, 0.1f, 0.1f, 0.85f);
-        AddChild(titleBg);
-
-        float textX = startX + ImageWidth + 40;
-        var titleLabel = new Label();
-        titleLabel.Text = _event.Title;
-        titleLabel.Position = titleBg.Position;
-        titleLabel.Size = titleBg.Size;
-        titleLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        titleLabel.VerticalAlignment = VerticalAlignment.Center;
-        titleLabel.AddThemeFontSizeOverride("font_size", 24);
-        titleLabel.AddThemeColorOverride("font_color", Colors.Gold);
-        AddChild(titleLabel);
+        _titleBg.Position = new Vector2(startX, startY - 44);
+        _titleBg.Size = new Vector2(totalW, 40);
+        _title.Position = _titleBg.Position;
+        _title.Size = _titleBg.Size;
+        _title.Text = _event.Title;
 
         // --- 右侧可滚动文字 ---
-        float textAreaH = ImageHeight - 200; // 留出下方选项空间
-        var scroll = new ScrollContainer();
-        scroll.Position = new Vector2(textX, startY);
-        scroll.Size = new Vector2(500, textAreaH);
-        scroll.HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled;
-        AddChild(scroll);
+        _scroll.Position = new Vector2(textX, startY);
+        _scroll.Size = new Vector2(500, textAreaH);
 
-        var descLabel = new RichTextLabel();
-        descLabel.BbcodeEnabled = true;
-        descLabel.FitContent = true;
-        descLabel.CustomMinimumSize = new Vector2(480, 0);
-        descLabel.AddThemeColorOverride("default_color", Colors.White);
-        // 必须先AddChild再设Text，否则节点不在树中无法正确测量字体大小
-        scroll.AddChild(descLabel);
-        descLabel.Text = "[font_size=18]" + _event.Description + "[/font_size]";
+        _desc.CustomMinimumSize = new Vector2(480, 0);
+        _desc.Text = "[font_size=18]" + _event.Description + "[/font_size]";
 
         // --- 选项按钮区 ---
-        float choicesY = startY + textAreaH + 20;
+        _choices.Position = new Vector2(textX, startY + textAreaH + 20);
+        _choices.Size = new Vector2(480, 0);
         var tcs = new TaskCompletionSource<string>();
 
         for (int i = 0; i < _event.Choices.Count; i++)
         {
             var choice = _event.Choices[i];
-            var btn = new Button();
-            btn.Position = new Vector2(textX, choicesY + i * 50);
-            btn.Size = new Vector2(480, 42);
+            var btn = new Button { CustomMinimumSize = new Vector2(480, 42) };
             btn.AddThemeFontSizeOverride("font_size", 16);
 
             // 资源点不足的选项不可选：只把「花费」算进去（负数之和），
@@ -192,7 +189,7 @@ public partial class EventScene : CanvasLayer
             {
                 tcs.TrySetResult(_event.Choices[idx].Effect);
             };
-            AddChild(btn);
+            _choices.AddChild(btn);
         }
 
         string effect = await tcs.Task;

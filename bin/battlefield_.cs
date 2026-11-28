@@ -639,6 +639,9 @@ private const int OpeningHandSize = 5;
 /// </summary>
     public override void _Ready()
     {
+        // 先放环境层：烟雾/灯光在背景之上、卡牌与 UI 之下（z=-5），不遮挡任何信息
+        AddBattlefieldAmbience();
+
         // 战斗BGM：本关在 music.ini 里标了 battleBGM_<关卡id> 就立刻切过去；没标就保持当前音乐（不切歌）
         MusicManager.Instance?.PlayBattleSlot(BattleStateManager.ResolveEnemyPreset());
         GD.Print("_Ready method called");
@@ -699,7 +702,8 @@ private const int OpeningHandSize = 5;
             UiButtonFx.Attach(deckButton, spinOnPress: false);
         }
 
-        // 初始化卡组：优先复用WorldMap已缓存的卡牌数据，避免重复解析card.ini
+        // 初始化卡牌数据：StartMenu 启动时已经加载过；这里只兜底一次，
+        // 且冷启动也复用 WorldMap.LoadCardDataCache()，不再复制一份 card.ini 解析。
         if (BattleStateManager.IsCardDataCached)
         {
             cardMaganer.SetCardDictionary(BattleStateManager.GetAllCachedCards());
@@ -707,39 +711,14 @@ private const int OpeningHandSize = 5;
         }
         else
         {
-            // 冷启动回退：独立调试battlefield场景时手动加载
-            var INIpath = GameData.Resolve("res://cards/card.ini");
-            if (!Godot.FileAccess.FileExists(INIpath))
+            WorldMap.LoadCardDataCache();
+            if (!BattleStateManager.IsCardDataCached)
             {
-                GD.PushError($"INI file not found: {INIpath}");
+                GD.PushError("[battlefield] card.ini 初始化失败，无法建立卡牌数据");
                 return;
             }
-            var configFile = new IniFile();
-            using (var stream = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(Godot.FileAccess.Open(INIpath, Godot.FileAccess.ModeFlags.Read).GetAsText())))
-                configFile.Load(stream);
-            Dictionary<string, CardData> _items = [];
-            foreach (var section in configFile)
-            {
-                var card = new CardData();
-                card.Id          = section.Key;
-                card.Name        = configFile[section.Key]["name"].ToString().Trim();
-                card.Description = configFile[section.Key]["description"].ToString().Trim();
-                card.Attack      = configFile[section.Key]["attack"].ToInt();
-                card.Defense     = configFile[section.Key]["defense"].ToInt();
-                card.Cost        = configFile[section.Key]["price"].ToInt();
-                card.IsHq        = (HQ)configFile[section.Key]["isHq"].ToInt();
-                card.Effect      = configFile[section.Key]["effect"].ToString().Trim();
-                card.PlayEffect  = GetOptionalValue(configFile[section.Key], "playEffect");
-                card.AttackEffect = GetOptionalValue(configFile[section.Key], "attackEffect");
-                card.CardType    = CardParser.GetTypes(configFile[section.Key]["cardType"].ToString().Trim());
-                card.Rarity      = CardParser.GetRarity(configFile[section.Key]["rarity"].ToString().Trim());
-                card.IconPath    = configFile[section.Key]["icon"].ToString().Trim();
-                card.TargetType  = CardParser.GetTargetType(configFile[section.Key]["targetType"].ToString().Trim());
-                card.Traits      = CardParser.GetTraitList(configFile[section.Key]["traits"].ToString().Trim());
-                _items[card.Id] = card;
-            }
-            cardMaganer.SetCardDictionary(_items);
-            BattleStateManager.CacheAllCards(_items);
+            cardMaganer.SetCardDictionary(BattleStateManager.GetAllCachedCards());
+            GD.Print("[battlefield] 冷启动：已通过 WorldMap.LoadCardDataCache 初始化卡牌数据");
         }
 
         // 创建电表式指挥点数字显示（替换原有Label）
@@ -761,6 +740,16 @@ private const int OpeningHandSize = 5;
         string enemyPreset = BattleStateManager.ResolveEnemyPreset();
         LoadEnemyActionQueue(enemyPreset);
         GD.Print($"Loaded enemy preset: {enemyPreset}");
+
+        // 进入关卡时，敌方总部的“介绍”显示当前关卡地名（enemyTurn.ini 的 name）。
+        // 独立调试 battleField（SelectedEnemy=berlin，ini 里没有该节）时保留原来的柏林介绍。
+        if (enemyHq != null && GodotObject.IsInstanceValid(enemyHq)
+            && !string.IsNullOrWhiteSpace(_enemyHqDisplayName)
+            && !string.Equals(_enemyHqDisplayName, enemyPreset, StringComparison.OrdinalIgnoreCase))
+        {
+            enemyHq.description = _enemyHqDisplayName;
+            enemyHq.RefreshState();
+        }
         CreateEnemyIntentPanel();
         RefreshEnemyIntentPanel();
 
@@ -816,11 +805,19 @@ private const int OpeningHandSize = 5;
         ForbidControl();
         try
         {
+            // 起手牌在「换牌界面接管之前」不能出现在战场手牌区：
+            // 先让 Player 把牌加成不可见、也不刷新布局，等 MulliganScreen 自己点亮。
+            player1.SuppressHandReveal = true;
             await player1.DrawCard(OpeningHandSize);
             await MulliganScreen.ShowAsync(this, player1);
         }
         finally
         {
+            player1.SuppressHandReveal = false;
+            // 换牌界面异常没接管时兜底：牌必须回到玩家手里
+            foreach (var card in player1.GetCardsInHand())
+                if (card != null && GodotObject.IsInstanceValid(card)) card.Visible = true;
+            player1.RefreshMyHand();
             // 无论换牌流程是否出问题，都必须解锁，否则玩家永远动不了
             AllowControl();
         }
@@ -1269,6 +1266,52 @@ private const int OpeningHandSize = 5;
                            new List<Vector2> { GetCardCenter(from), GetCardCenter(to) },
                            null, from, attack);
     }
+
+    /// <summary>
+    /// damage(n) / KillAllTargets 的“攻击来源”动画：
+    /// - 单位触发的效果：源单位播放自己的攻击动画；
+    /// - 指令卡触发的效果：**对方总部**用坦克攻击动画开火（指令本身没有攻击动作）。
+    ///
+    /// 只播一次（取第一个有效目标作为朝向），真正的伤害仍由效果解析器结算。
+    /// </summary>
+    private void TryPlayEffectAttackAnimation(cardBase_ source, List<cardBase_> targets)
+    {
+        if (source == null || !IsInstanceValid(source) || targets == null) return;
+
+        var validTargets = targets.Where(t => t != null && IsInstanceValid(t)).ToList();
+        if (validTargets.Count == 0) return;
+
+        if (source.cardType == CardTypes.Command)
+        {
+            // 指令的攻击动画：**每个目标各自的敌方总部**开火。
+            //   指令打敌方目标 → 我方总部开火；
+            //   指令打我方目标 → 敌方总部开火。
+            // 多目标指令（曼哈顿计划的 GetAllEnemyTargets|damage(6)）每个目标都要有一发，
+            // 不能只拿第一个目标。
+            string tankAttack = $"{TankAttackName}({TankCannonImpactSlot})";
+            foreach (var target in validTargets)
+            {
+                cardBase_ firingHq = target.GetIsFriend() == IsFriend.enemy ? myHq : enemyHq;
+                if (firingHq == null || !IsInstanceValid(firingHq)) continue;
+                if (target == firingHq) continue; // 不朝自己开炮
+
+                StartEffect(tankAttack,
+                            new List<Vector2> { GetCardCenter(firingHq), GetCardCenter(target) },
+                            null, firingHq, Mathf.Max(1, firingHq.ReadAttack()));
+            }
+            return;
+        }
+
+        // 总部（敌方回合脚本）不是“单位”，不抢动画
+        if (source.isHq == HQ.hq) return;
+
+        // 单位多目标 damage / KillAllTargets：每个目标都要吃到一次源单位的攻击动画。
+        // 对飞机/轰炸机，FlyingEffect 只让第一发负责升降，后续目标仍由 DuringRise
+        // 打出各自那发子弹/炸弹（见 FlyingEffect + AirStrikeEffect）。
+        foreach (var target in validTargets)
+            PlayAttackEffect(source, target);
+    }
+
 
     /// <summary>
     /// 播放特效。名字里可以写**多个**特效，英文逗号分隔（如 `bullet,smoke`），
@@ -2008,6 +2051,21 @@ InputState currentInputState = InputState.nil;
     }
 }
 
+    /// <summary>
+    /// 战场外层氛围（烟雾 + 摇曳暖光）。场景结构与透明度都在 battlefield_ambience.tscn，
+    /// 动画只用 sine 位移/透明度呼吸，不依赖 shader 或 Forward+。
+    /// </summary>
+    private void AddBattlefieldAmbience()
+    {
+        var scene = ResourceLoader.Load<PackedScene>("res://bin/battlefield_ambience.tscn");
+        if (scene?.Instantiate() is BattlefieldAmbience ambience)
+        {
+            AddChild(ambience);
+            if (ambience.GetParent() == this)
+                MoveChild(ambience, 0);
+        }
+    }
+
     public override void _Process(double delta)
     {
         // 必须先 UpdateHover 再 RefreshAllCardDisplayOrder
@@ -2033,6 +2091,27 @@ InputState currentInputState = InputState.nil;
         if (Input.IsMouseButtonPressed(MouseButton.Left) && cardNowChoose != null && cardNowChoose.getState() == CardState.caught )
         {
             cardNowChoose.SetGlobalPosition(GetGlobalMousePosition() + offset);
+        }
+
+        // 箭头起点必须每帧跟着正在拖拽/选目标的卡走。
+        // 以前只在按下瞬间设置一次 arrowFrom.GlobalPosition，卡牌被手牌布局/拖拽移动后
+        // 箭头尾部还留在旧位置，表现为箭头“不跟着卡牌动”。
+        if (cardBase != null && cardBase.Visible
+            && cardNowChoose != null && GodotObject.IsInstanceValid(cardNowChoose))
+        {
+            arrowFrom.GlobalPosition = cardNowChoose.GetGlobalPosition() + arrowOffset;
+        }
+
+        // 拖拽中的卡每帧强制压在最上层：任何动画/布局回层都不能把它沉到桌面单位下面
+        if (cardNowChoose != null && GodotObject.IsInstanceValid(cardNowChoose))
+        {
+            var state = cardNowChoose.getState();
+            if (state == CardState.caught
+                || state == CardState.inplaceAndCaught
+                || state == CardState.commandCardCaught)
+            {
+                cardNowChoose.ZIndex = cardBase_.ZIndexDragging;
+            }
         }
     }
 
@@ -2790,7 +2869,15 @@ InputState currentInputState = InputState.nil;
         {
             PlayCardEffect(card);
             if(card.HasTrait(UnitTraits.Blitz)) card.RefreshUnit();
-            await TriggerUnitEffects("Deployed", card, new List<cardBase_>(), checkOnlySourceCard: true);
+
+            // 需要选目标的单位（targetType != NOTarget）先不要在这里跑 Deployed：
+            // 落位后玩家还要点目标，_Input 会再走 ResolveTargetedCommandAsync 执行一次
+            // 完整效果。如果这里也跑，就会「落位时先执行一次（空目标）+ 选完目标再执行一次」，
+            // 表现为多一次动画（步兵第95团的 myHq|damage 会被打两遍）。
+            bool needsTarget = card.targetType != TargetType.NOTarget
+                               && GetHowManyCardIsValid(card.targetType) > 0;
+            if (!needsTarget)
+                await TriggerUnitEffects("Deployed", card, new List<cardBase_>(), checkOnlySourceCard: true);
 
             // 触发特定单位类型的部署效果
             if (card.GetIsFriend() == IsFriend.friend)
@@ -2879,6 +2966,8 @@ InputState currentInputState = InputState.nil;
 
     int turn = 0;
     private cardBase_ enemyHq;
+    /// <summary>当前关卡在 enemyTurn.ini 里的显示名（如“斯摩棱斯克”），用于敌方总部介绍。</summary>
+    private string _enemyHqDisplayName = "";
     private PackedScene cardRes;
 
 
@@ -2947,6 +3036,7 @@ InputState currentInputState = InputState.nil;
         GD.Print($"LoadEnemyActionQueue called with enemyHqName: {enemyHqName}");
         enemyActionQueue.Clear(); // 清空现有队列
         _battleStartEffect = "";  // 开局效果同理：换关卡不能沿用上一关的
+        _enemyHqDisplayName = ""; // 换关卡不能沿用上一关的关卡地名
         
         var iniPath = GameData.Resolve("res://cards/enemyTurn.ini");
         
@@ -2991,6 +3081,11 @@ InputState currentInputState = InputState.nil;
             GD.Print($"Enemy HQ section not found in config: {enemyHqName}");
             return;
         }
+
+        // 该节的 name 就是当前关卡地名（如“斯摩棱斯克”），用于敌方总部介绍
+        _enemyHqDisplayName = configFile[enemyHqName]["name"].GetString().Trim();
+        if (string.IsNullOrWhiteSpace(_enemyHqDisplayName))
+            _enemyHqDisplayName = enemyHqName;
         
         // 读取该节下的所有键值对
         var keys = configFile.GetSectionKeys(enemyHqName);
@@ -4599,7 +4694,9 @@ async Task enemySummonAsync()
         bool areaCleared = BattleStateManager.ConsumeAreaIntensity(clearedArea);
         bool campaignCompleted = areaCleared && BattleStateManager.IsFinalArea(clearedArea);
 
-        await PostBattleReward.Show(this, player1);
+        // area7（终局区域）胜利不发战后卡牌奖励
+        if (!BattleStateManager.IsFinalArea(clearedArea))
+            await PostBattleReward.Show(this, player1);
 
         BattleStateManager.IsCampaignMode = false;
 
@@ -4707,12 +4804,34 @@ async Task enemySummonAsync()
 
     /// <summary>
     /// 战斗界面「卡组」按钮（场景里的 DeckButton，替代原来的「打开牌堆」文字按钮）：
-    /// 打开卡组查看器。与世界地图的「卡组」按钮用同一个入口，
-    /// `ShowDeckViewer` 负责关掉时把 CanvasLayer 一起清理。
+    /// 显示的是**本场战斗里 player1 牌堆剩余的卡**，而不是整局战役卡组。
+    /// 展示卡是新建的副本，不能把真实 deck 里的节点交给 ShowDeckViewer——
+    /// 它会 reparent 到 holder，关闭时一起释放，真实牌堆会被清空。
     /// </summary>
     public void OnDeckButtonPressed()
     {
-        var displayDeck = BattleStateManager.BuildDisplayDeck();
+        var displayDeck = new List<cardBase_>();
+        var remaining = player1?.GetCardsInDeck();
+        if (remaining != null && cardMaganer != null)
+        {
+            var template = cardMaganer.GetCardTemplate();
+            foreach (var card in remaining)
+            {
+                if (card == null || string.IsNullOrEmpty(card.id)) continue;
+
+                // 牌堆里的卡没有离场，用基础 CardData 重建展示副本即可；
+                // 副本由 ShowDeckViewer 的 holder 管理，不影响真实 deck。
+                var cardData = BattleStateManager.GetCachedCard(card.id) ?? cardMaganer.GetCard(card.id);
+                if (cardData == null) continue;
+
+                var display = template.Duplicate() as cardBase_;
+                display.PinDesignSize();
+                display.SetCardInformation(cardData);
+                display.SetIsFriend(IsFriend.friend);
+                displayDeck.Add(display);
+            }
+        }
+
         BattleStateManager.ShowDeckViewer(this, displayDeck);
     }
 
@@ -5350,6 +5469,8 @@ async Task enemySummonAsync()
                     if (match.Success)
                     {
                         int damageAmount = EvaluateExpression(match.Groups[1].Value, result, targets, sourceCard);
+                        // 伤害来源动画：单位 → 源单位；指令 → 对方总部坦克炮
+                        TryPlayEffectAttackAnimation(sourceCard, targets);
                         foreach (var target in targets)
                         {
                             if (target != null)
@@ -5361,6 +5482,7 @@ async Task enemySummonAsync()
                     else if (instruction == "damage" && result > 0)
                     {
                         // damage 不带参数时 使用result值
+                        TryPlayEffectAttackAnimation(sourceCard, targets);
                         foreach (var target in targets)
                         {
                             if (target != null)
@@ -6064,6 +6186,8 @@ async Task enemySummonAsync()
                 // KillAllTargets() / KillAllTarget() - 消灭列表上的所有单位
                 if (ins == "killalltargets" || ins == "killalltarget")
                 {
+                    // 消灭同样是“伤害来源”动画：单位用源单位、指令用目标敌方总部坦克炮
+                    TryPlayEffectAttackAnimation(sourceCard, targets);
                     foreach (var target in targets)
                     {
                         if (target != null && target.getState() == CardState.placed)
@@ -7277,7 +7401,8 @@ public class Player
             card.Reparent(battlefield);
         }
         card.setState(CardState.inHand);
-        RefreshMyHand();
+        card.Visible = !SuppressHandReveal;
+        if (!SuppressHandReveal) RefreshMyHand();
     }
 
     public async Task AddCardToHand(CardData card)
@@ -7328,6 +7453,16 @@ public class Player
 
     Godot.Vector2 initPos;
     battlefield_ battlefield;
+
+    /// <summary>鼠标靠近屏幕下侧时手牌整体上抬的像素</summary>
+    private const float HandRaiseLift = 55f;
+    /// <summary>鼠标不在屏幕下侧时手牌整体下沉的像素</summary>
+    private const float HandLowerLift = 55f;
+    /// <summary>当前鼠标是否处于「靠近屏幕下侧」状态（进入/离开时各刷新一次手牌）</summary>
+    private bool _mouseNearBottom;
+
+    /// <summary>起手抽牌阶段临时为 true：牌加入手牌但不显示、不刷新布局，等换牌界面接管。</summary>
+    public bool SuppressHandReveal { get; set; }
     public Player(Godot.Vector2 initPos,battlefield_ battlefield,IsFriend _isFriend)
     {
         //初始化 设置手的位置
@@ -7354,85 +7489,35 @@ public class Player
     /// </summary>
     private void InitializeDeckFromIni()
     {
-        // 如果已初始化，从持久化的ID列表重建卡组
-        if (BattleStateManager.IsDeckInitialized)
+        // 卡组只在一处初始化（StartMenu/WorldMap.LoadDeck）；这里只负责
+        // 用已经初始化好的 DeckCardIds 重建 cardBase_，不再解析 deck.ini。
+        if (!BattleStateManager.IsDeckInitialized)
+            WorldMap.LoadDeck();
+
+        if (!BattleStateManager.IsDeckInitialized)
         {
-            GD.Print("[Deck] 从持久化DeckCardIds重建卡组，卡片数: " + BattleStateManager.DeckCardIds.Count);
-            var template = battlefield.GetCardMaganer().GetCardTemplate();
-            foreach (var cardId in BattleStateManager.DeckCardIds)
-            {
-                var cardData = battlefield.GetCardMaganer().GetCard(cardId);
-                if (cardData != null)
-                {
-                    var card = template.Duplicate() as cardBase_;
-                    card.PinDesignSize();
-                    card.SetCardInformation(cardData);
-                    card.SetIsFriend(isFriend);
-                    deck.Add(card);
-                }
-            }
-            ShuffleDeck();
+            GD.PushError("[Deck] 卡组未初始化，deck.ini 加载失败");
             return;
         }
 
-        PackedScene cardRes = ResourceLoader.Load<PackedScene>("res://bin/cardbase.tscn");
-
-        // 首次加载：从deck.ini读取并持久化
-        var deckIniPath = GameData.Resolve("res://bin/deck.ini");
-        if (!Godot.FileAccess.FileExists(deckIniPath))
+        var template = battlefield.GetCardMaganer().GetCardTemplate();
+        foreach (var cardId in BattleStateManager.DeckCardIds)
         {
-            GD.PushError($"Deck INI file not found: {deckIniPath}");
-            return;
+            var cardData = battlefield.GetCardMaganer().GetCard(cardId);
+            // 只排除总部：事件/效果加入的卡（如「谋划」「计划」）在 card.ini 里是
+            // Unobtainable，但它们确实应该进入卡组。以前这里连 Unobtainable 一起跳过，
+            // 表现为事件预览拿到了卡，实际战斗里永远抽不到。
+            if (cardData == null || cardData.IsHq == HQ.hq) continue;
+
+            var card = template.Duplicate() as cardBase_;
+            card.PinDesignSize();
+            card.SetCardInformation(cardData);
+            card.SetIsFriend(isFriend);
+            deck.Add(card);
         }
 
-        using var file = Godot.FileAccess.Open(deckIniPath, Godot.FileAccess.ModeFlags.Read);
-        string deckIniContent = file.GetAsText();
-        file.Close();
-
-        // 同上：内存解析，避免导出版写 user:// 被拒（BUGS #78）
-        var deckIni = new IniFile();
-        using (var stream = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(deckIniContent)))
-            deckIni.Load(stream);
-
-        if (!deckIni.HasSection("deck"))
-        {
-            GD.PushError("Deck INI file does not contain [deck] section");
-            return;
-        }
-
-        var deckKeys = deckIni.GetSectionKeys("deck");
-        foreach (var key in deckKeys)
-        {
-            string cardIdValue = deckIni["deck"][key].ToString().Trim();
-            int count = 1;
-            string actualCardId = cardIdValue;
-            if (cardIdValue.Contains("*"))
-            {
-                string[] parts = cardIdValue.Split("*");
-                actualCardId = parts[0].Trim();
-                if (parts.Length > 1 && int.TryParse(parts[1].Trim(), out int parsedCount))
-                    count = parsedCount;
-            }
-
-            for (int i = 0; i < count; i++)
-            {
-                var cardData = battlefield.GetCardMaganer().GetCard(actualCardId);
-                if (cardData != null && cardData.Rarity != Rarity.Unobtainable)
-                {
-                    var card = cardRes.Instantiate() as cardBase_;
-                    card.PinDesignSize();
-                    card.SetCardInformation(cardData);
-                    card.SetIsFriend(isFriend);
-                    deck.Add(card);
-                    // 持久化卡牌ID
-                    BattleStateManager.DeckCardIds.Add(actualCardId);
-                }
-            }
-        }
-
-        BattleStateManager.IsDeckInitialized = true;
-        GD.Print($"[Deck] 首次加载完成，共{deck.Count}张卡，DeckCardIds已持久化");
         ShuffleDeck();
+        GD.Print($"[Deck] 从已初始化的 DeckCardIds 重建卡组，卡片数: {deck.Count}");
     }
 
 /// <summary>
@@ -7484,7 +7569,9 @@ public class Player
             if (hoveredHandIndex >= 0)
                 sidePush = MathF.Sign(norm) * hoverSidePush * Mathf.Abs(norm);
 
-            Vector2 target = new Vector2(baseX + i * spacing + sidePush, initPos.Y + arcOffset + hoverOffset);
+            // 鼠标靠近下侧时整排上抬，离开后下沉；悬停的那张再额外抬起
+            float lift = _mouseNearBottom ? -HandRaiseLift : HandLowerLift;
+            Vector2 target = new Vector2(baseX + i * spacing + sidePush, initPos.Y + arcOffset + hoverOffset + lift);
 
             // 跳过已临时Reparent到其他节点的卡（如换牌界面期间）。
             // 补抽会触发本方法，若不跳过，屏幕上正在展示的起手牌会被拉回手牌区。
@@ -7526,6 +7613,15 @@ public class Player
 
         if (cardsInHand.Count == 0)
             return;
+
+        // 先处理「鼠标是否靠近屏幕下侧」：进入/离开时手牌整体抬起或下沉。
+        // 不依赖是否悬停到某张牌——鼠标移到屏幕底部附近，整排就能升起来。
+        bool nearBottom = mousePosition.Y >= battlefield.GetViewportRect().Size.Y - 180f;
+        if (nearBottom != _mouseNearBottom)
+        {
+            _mouseNearBottom = nearBottom;
+            RefreshMyHand();
+        }
 
         float handTopY = initPos.Y - 100;
         if (mousePosition.Y < handTopY)
@@ -7585,7 +7681,7 @@ public class Player
             card.SetPosition(DeckParkPosition);
             // 进手牌的卡必须可见：牌库中的卡靠停在屏幕外隐藏，
             // 但别处（如换牌界面）可能把 Visible 设成 false，这里统一兜底恢复。
-            card.Visible = true;
+            card.Visible = !SuppressHandReveal;
             await AddCardToHand(card);
             if (!FieldAlive()) return;
             SetLastDrawnCards(new List<cardBase_> { card });

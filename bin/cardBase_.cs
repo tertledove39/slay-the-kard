@@ -599,6 +599,10 @@ public partial class cardBase_ : Control
 
     /// <summary>手牌：必须压在场上卡与移动中的卡上面，否则玩家点不到。</summary>
     public const int ZIndexHand = 20;
+    /// <summary>鼠标悬停的手牌层级（高于手牌 20、场上 10、移动 15）</summary>
+    public const int ZIndexHovered = 30;
+    /// <summary>拖拽中的卡（caught / inplaceAndCaught / commandCardCaught）层级</summary>
+    public const int ZIndexDragging = 100;
     List<Change> ChangeList = new List<Change>();
     public async Task ExecChangeList()
     {
@@ -985,15 +989,26 @@ public partial class cardBase_ : Control
         hoverHighlight.Modulate = new Color(1, 1, 1, 0);
     }
 
+    /// <summary>当前是否处于“被鼠标拖在手里”的状态。</summary>
+    private bool IsDraggingState() =>
+        state == CardState.caught
+        || state == CardState.inplaceAndCaught
+        || state == CardState.commandCardCaught;
+
     public void SetHover(bool hover, float targetScale = 1f, float targetRotationDeg = 0f)
     {
         // 层级要先于下面的「视觉状态没变化」短路更新：鼠标指向的手牌必须始终在最上层，
         // 否则一次空转的 SetHover(true) 会让它留在 20，被刚部署的卡按子节点顺序盖住。
         // 悬停 30、手牌 20、移动中 15、场上卡 10。
-        ZIndex = hover ? 30
-             : isMoving ? ZIndexMoving
-             : state == CardState.inHand ? ZIndexHand
-             : ZIndexField;
+        // 拖拽状态优先于 hover/移动：否则 RefreshMyHand 的一次 SetHover(false)
+        // 会把正在拖的卡打回 10，短暂沉到桌面单位下面。
+        if (IsDraggingState())
+            ZIndex = ZIndexDragging;
+        else
+            ZIndex = hover ? 30
+                 : isMoving ? ZIndexMoving
+                 : state == CardState.inHand ? ZIndexHand
+                 : ZIndexField;
 
         // 无需重复设置（避免创建过多 Tween）
         float desiredRotation = Mathf.DegToRad(targetRotationDeg);
@@ -1004,6 +1019,7 @@ public partial class cardBase_ : Control
             return;
 
         isHovering = hover;
+        // 黄色悬停边框已删除：不再显示 HoverHighlight（节点仍保留，避免场景/测试引用报错）
         SetupHoverHighlight();
 
         if (hoverTween != null && hoverTween.IsValid())
@@ -1018,10 +1034,6 @@ public partial class cardBase_ : Control
         hoverTween.TweenProperty(this, "scale", wantedScale, hoverAnimDuration);
         hoverTween.TweenProperty(this, "rotation", desiredRotation, hoverAnimDuration);
 
-        // 亮度边框（通过 alpha 逐渐显示/隐藏）
-        hoverHighlight.Visible = true;
-        float targetAlpha = hover ? 1f : 0f;
-        hoverTween.TweenProperty(hoverHighlight, "modulate:a", targetAlpha, hoverAnimDuration);
     }
 
     /// <summary>
@@ -1034,10 +1046,9 @@ public partial class cardBase_ : Control
 
         Scale = originalScale;
         Rotation = 0f;
-        hoverHighlight.Visible = false;
-        hoverHighlight.Modulate = new Color(1f, 1f, 1f, 0f);
         // 手牌不能被重置成场上层级（否则会被场上的卡盖住）
-        ZIndex = isMoving ? ZIndexMoving
+        ZIndex = IsDraggingState() ? ZIndexDragging
+               : isMoving ? ZIndexMoving
                : state == CardState.inHand ? ZIndexHand
                : ZIndexField;
         isHovering = false;
@@ -1766,7 +1777,8 @@ public partial class cardBase_ : Control
         if (isMoving) return;
         if (state == CardState.caught || state == CardState.inplaceAndCaught) return;
         if (GodotObject.IsInstanceValid(this))
-            ZIndex = state == CardState.inHand ? ZIndexHand : ZIndexField;
+            ZIndex = isHovering ? ZIndexHovered
+                   : state == CardState.inHand ? ZIndexHand : ZIndexField;
     }
 
     public Boolean CheckIfPointIsIn(Vector2 point)
@@ -1827,9 +1839,13 @@ public partial class cardBase_ : Control
             if (!wasMoving && GodotObject.IsInstanceValid(this))
             {
                 isMoving = false;
-                // 弃牌 / 卡牌特效期间层级归它们管，不在这里抢回
-                if (!isDiscarding && !isUnderCardEffect)
-                    ZIndex = state == CardState.inHand ? ZIndexHand : ZIndexField;
+                // 弃牌 / 卡牌特效期间层级归它们管，不在这里抢回；
+                // 悬停中的手牌要回到悬停层，否则移动动画结束的一瞬间会掉回 20，
+                // 下一帧 RefreshAllCardDisplayOrder 再抬回 30 —— 表现就是一帧闪动。
+                // 拖拽中不能按落地状态回层，否则拖到一半的卡会掉到桌面单位下面
+                if (!isDiscarding && !isUnderCardEffect && !IsDraggingState())
+                    ZIndex = isHovering ? ZIndexHovered
+                           : state == CardState.inHand ? ZIndexHand : ZIndexField;
             }
         }
     }

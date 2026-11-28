@@ -93,7 +93,13 @@ public partial class StartMenu : Control
         }
 
         BattleStateManager.ResetCampaignProgress();
-        await SceneLoader.ChangeSceneAsync(this, WorldMapPath);
+
+        
+            await Scene.instance.FadeInAsync();
+            await SceneLoader.ChangeSceneAsync(this, WorldMapPath);
+            await Scene.instance.FadeOutAsync();
+        
+
     }
 
     /// <summary>
@@ -123,6 +129,11 @@ public partial class StartMenu : Control
 
     public override void _Ready()
     {
+        // 游戏启动时就把卡牌数据与初始卡组准备好；后续世界地图/战斗只读取已初始化结果，
+        // 不再各自解析 card.ini / deck.ini。
+        WorldMap.LoadCardDataCache();
+        WorldMap.LoadDeck();
+
         SettingsManager.Initialize();
         MusicManager.Instance?.PlaySlot("start_menu");
 

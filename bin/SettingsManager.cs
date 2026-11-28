@@ -19,7 +19,15 @@ public sealed class SettingItem
 public static class SettingsManager
 {
     private const string SettingsPath = "res://bin/setting.ini";
-    private const string UserSettingsPath = "user://settings.cfg";
+    /// <summary>
+    /// 用户设置文件名。导出版写在 exe 同目录，编辑器写在工程根目录；
+    /// 不再使用 user://，避免玩家配置散落在 AppData。
+    /// </summary>
+    private const string SettingsFileName = "settings.cfg";
+    private static string UserSettingsPath =>
+        OS.HasFeature("editor")
+            ? ProjectSettings.GlobalizePath("res://" + SettingsFileName)
+            : OS.GetExecutablePath().GetBaseDir().PathJoin(SettingsFileName);
     private static readonly List<SettingItem> _items = new();
     private static readonly Dictionary<string, bool> _boolValues = new();
     private static readonly Dictionary<string, float> _floatValues = new();
@@ -149,7 +157,7 @@ public static class SettingsManager
         foreach (var pair in _boolValues) config.SetValue("settings", pair.Key, pair.Value);
         foreach (var pair in _floatValues) config.SetValue("settings", pair.Key, pair.Value);
         Error error = config.Save(UserSettingsPath);
-        if (error != Error.Ok) GD.PushWarning($"[Settings] 保存用户配置失败: {error}");
+        if (error != Error.Ok) GD.PushWarning($"[Settings] 保存用户配置失败（{UserSettingsPath}）: {error}");
     }
 
     private static void ApplyAllVolumes()

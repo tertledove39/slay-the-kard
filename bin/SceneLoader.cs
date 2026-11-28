@@ -127,7 +127,9 @@ public static class SceneLoader
         var viewSize = tree.Root.GetViewport().GetVisibleRect().Size;
 
         var canvasLayer = new CanvasLayer();
-        canvasLayer.Layer = int.MaxValue;
+        // 100：低于过场动画（scene.tscn 的 CanvasLayer = 110），
+        // 这样黑幕/引言能盖住加载遮罩；原来 int.MaxValue 会把过场一起盖掉。
+        canvasLayer.Layer = 100;
         canvasLayer.Name = "LoadingOverlay";
 
         var bg = new ColorRect();

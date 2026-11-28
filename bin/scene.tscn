@@ -1,0 +1,51 @@
+[gd_scene format=3 uid="uid://cuyaw455wvvbb"]
+
+[ext_resource type="Script" uid="uid://cywrrefrat1r5" path="res://bin/Scene.cs" id="1_q3n0i"]
+[ext_resource type="FontFile" uid="uid://olxbxq67j7bp" path="res://bin/中华薪火体.ttf" id="2_jioj0"]
+
+[node name="scene" type="CanvasLayer" unique_id=11576934]
+layer = 110
+script = ExtResource("1_q3n0i")
+
+[node name="Root" type="Control" parent="." unique_id=1999746277]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="bgColor" type="ColorRect" parent="Root" unique_id=932245985]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.11764706, 0.08235294, 0.07450981, 0)
+
+[node name="quote" type="RichTextLabel" parent="Root" unique_id=2023630057]
+modulate = Color(1, 1, 1, 0)
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -705.0
+offset_top = -372.0
+offset_right = 707.0
+offset_bottom = 380.0
+mouse_filter = 2
+theme_override_fonts/normal_font = ExtResource("2_jioj0")
+text = "胜利日这一天，柔雾弥漫，
+朝霞如同反照一片殷红，
+迟到的春天像一位寡妇，
+在无名战士的墓前忙碌。
+她双膝下跪，不急于站起，
+吹一吹花蕾，拂弄一下青草，
+把肩上的蝴蝶轻轻放上茸绒毛。"
+resize_font_to_fit = true
+minimum_font_size = 40

@@ -74,8 +74,9 @@ def main():
     print("\n--- 3) 所有建卡路径都用同一个尺寸入口 ---")
     init = re.search(r"private void InitializeDeckFromIni\(\)(.*?)\n    \}", battle, re.S)
     init_body = init.group(1) if init else ""
-    results.append(check(init_body.count("PinDesignSize()") == 2,
-                         "InitializeDeckFromIni 的两条分支（持久化重建 / 首次读 deck.ini）都钉了尺寸"))
+    results.append(check(init_body.count("PinDesignSize()") >= 1
+                         and "DeckCardIds" in init_body,
+                         "InitializeDeckFromIni 统一从 DeckCardIds 重建并钉尺寸"))
     results.append(check("HandleChoiceCardClick" in battle and "GetGlobalRect().HasPoint" in battle,
                          "选择界面的命中判定确实依赖 GetGlobalRect()"))
 

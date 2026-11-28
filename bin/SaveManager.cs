@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 
 /// <summary>
-/// 存档 / 读档。**单存档位**，落在 `user://save.cfg`（Godot 的 `ConfigFile`，
-/// 与 `SettingsManager` 的 `user://settings.cfg` 同一套路）。
+/// 存档 / 读档。**单存档位**：导出版落在 **exe 同目录的 `save.cfg`**（方便玩家备份），
+/// 编辑器里落在**工程根目录的 `save.cfg`**；旧版 user:// 档只读出来迁移，不再写入。
 ///
 /// 存的是 <see cref="BattleStateManager"/> 里的**本局进度**，外加一个战斗 id
 /// （`SelectedEnemy`，如 `berlin`）——读档时靠它决定「直接进这场战斗」还是「回世界地图」：
@@ -21,7 +21,30 @@ using System.Linq;
 /// </summary>
 public static class SaveManager
 {
-    private const string SavePath = "user://save.cfg";
+    /// <summary>存档文件名：导出版放在 exe 旁边，编辑器放在工程根目录。</summary>
+    private const string SaveFileName = "save.cfg";
+    /// <summary>只用于读取/迁移旧版存档，不再写入 user://。</summary>
+    private const string LegacyUserSavePath = "user://save.cfg";
+
+    /// <summary>游戏目录（导出版 exe 同目录 / 编辑器工程根目录）的存档路径。</summary>
+    private static string GameSavePath =>
+        OS.HasFeature("editor")
+            ? ProjectSettings.GlobalizePath("res://" + SaveFileName)
+            : OS.GetExecutablePath().GetBaseDir().PathJoin(SaveFileName);
+
+    /// <summary>当前唯一写入位置：游戏目录，不再写 user://。</summary>
+    private static string PreferredSavePath => GameSavePath;
+
+    /// <summary>
+    /// 实际存在的存档：优先游戏目录；旧版 user://save.cfg 只读出来迁移，不再写入。
+    /// 没有档返回 null。
+    /// </summary>
+    private static string ExistingSavePath()
+    {
+        if (Godot.FileAccess.FileExists(PreferredSavePath)) return PreferredSavePath;
+        if (Godot.FileAccess.FileExists(LegacyUserSavePath)) return LegacyUserSavePath;
+        return null;
+    }
     private const string ProgressSection = "progress";
     private const string AreaSection = "area";
     private const string IntensitySection = "intensity";
@@ -30,7 +53,7 @@ public static class SaveManager
     /// <summary>存档格式版本。以后字段变了靠它判断要不要丢弃旧档。</summary>
     private const int Version = 1;
 
-    public static bool HasSave() => Godot.FileAccess.FileExists(SavePath);
+    public static bool HasSave() => ExistingSavePath() != null;
 
     /// <summary>把当前进度写盘。写失败只报警、不抛出——调用方多半正在切场景。</summary>
     public static void Save()
@@ -61,25 +84,29 @@ public static class SaveManager
             config.SetValue(StoreSection, $"slot{i}", $"{slot.CardId}|{slot.OriginalPrice}|{(slot.IsDiscounted ? 1 : 0)}|{(slot.IsSold ? 1 : 0)}");
         }
 
-        Error error = config.Save(SavePath);
+        string savePath = PreferredSavePath;
+        Error error = config.Save(savePath);
         if (error != Error.Ok)
         {
-            GD.PushWarning($"{Time.GetDatetimeStringFromSystem()} SaveManager.cs: 存档写入失败 {error}");
+            // 不再回退 user://：游戏目录不可写就明确报错，玩家可把游戏放到可写目录。
+            GD.PushWarning($"{Time.GetDatetimeStringFromSystem()} SaveManager.cs: 存档写入失败（{savePath}）{error}");
             return;
         }
-        GD.Print($"[Save] 已存档：敌人={BattleStateManager.SelectedEnemy} 区域={BattleStateManager.SelectedArea} "
+        GD.Print($"[Save] 已存档（{savePath}）：敌人={BattleStateManager.SelectedEnemy} 区域={BattleStateManager.SelectedArea} "
                + $"血量={BattleStateManager.Hp} 物资={BattleStateManager.MaterialPoints} 卡组={BattleStateManager.DeckCardIds.Count} 张");
+        GD.Print("[Save] deck ids = " + string.Join(",", BattleStateManager.DeckCardIds));
     }
 
     /// <summary>把存档读回 <see cref="BattleStateManager"/>。返回 false 表示没有档或档读不了。</summary>
     public static bool Load()
     {
-        if (!HasSave()) return false;
+        string savePath = ExistingSavePath();
+        if (savePath == null) return false;
 
         var config = new ConfigFile();
-        if (config.Load(SavePath) != Error.Ok)
+        if (config.Load(savePath) != Error.Ok)
         {
-            GD.PushWarning($"{Time.GetDatetimeStringFromSystem()} SaveManager.cs: 存档读取失败 {SavePath}");
+            GD.PushWarning($"{Time.GetDatetimeStringFromSystem()} SaveManager.cs: 存档读取失败 {savePath}");
             return false;
         }
 
@@ -98,9 +125,13 @@ public static class SaveManager
         BattleStateManager.MaterialPoints = (int)config.GetValue(ProgressSection, "points", 0).AsInt64();
 
         BattleStateManager.DeckCardIds.Clear();
-        BattleStateManager.DeckCardIds.AddRange(Split(config.GetValue(ProgressSection, "deck", "").AsString()));
-        // 卡组已经由存档给出，别再让 deck.ini 覆盖一遍
-        BattleStateManager.IsDeckInitialized = true;
+        var savedDeck = Split(config.GetValue(ProgressSection, "deck", "").AsString());
+        BattleStateManager.DeckCardIds.AddRange(savedDeck);
+        // 空卡组（旧档/损坏档）不能把 IsDeckInitialized 锁成 true，否则 WorldMap 不会回退 deck.ini，
+        // 玩家会带着空卡组进战斗。非空时以存档为准，禁止 deck.ini 再覆盖。
+        BattleStateManager.IsDeckInitialized = savedDeck.Count > 0;
+        if (savedDeck.Count == 0)
+            GD.PushWarning($"{Time.GetDatetimeStringFromSystem()} SaveManager.cs: 存档卡组为空，回退到 deck.ini");
 
         foreach (string area in BattleStateManager.UnlockedArea.Keys.ToList())
             BattleStateManager.UnlockedArea[area] = (int)config.GetValue(AreaSection, area, 0).AsInt64();
@@ -140,19 +171,32 @@ public static class SaveManager
             BattleStateManager.StoreCurrentSlots = null;
         }
 
-        GD.Print($"[Save] 已读档：敌人={BattleStateManager.SelectedEnemy} 区域={BattleStateManager.SelectedArea} "
+        GD.Print($"[Save] 已读档（{savePath}）：敌人={BattleStateManager.SelectedEnemy} 区域={BattleStateManager.SelectedArea} "
                + $"血量={BattleStateManager.Hp} 物资={BattleStateManager.MaterialPoints} 卡组={BattleStateManager.DeckCardIds.Count} 张");
+        GD.Print("[Save] loaded deck ids = " + string.Join(",", BattleStateManager.DeckCardIds));
+
+        // 旧版档在 user://，导出版读到后迁移到游戏目录，方便玩家直接备份
+        if (!OS.HasFeature("editor") && savePath != GameSavePath)
+        {
+            if (config.Save(GameSavePath) == Error.Ok)
+                GD.Print($"[Save] 旧档已迁移到 {GameSavePath}");
+        }
         return true;
     }
 
     /// <summary>删掉存档（「放弃」与「覆盖」都走它）。没有档时什么都不做。</summary>
     public static void Delete()
     {
-        if (!HasSave()) return;
-        Error error = DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(SavePath));
-        if (error != Error.Ok)
-            GD.PushWarning($"{Time.GetDatetimeStringFromSystem()} SaveManager.cs: 删档失败 {error}");
-        else
+        bool deleted = false;
+        foreach (string path in new[] { PreferredSavePath, LegacyUserSavePath })
+        {
+            if (!Godot.FileAccess.FileExists(path)) continue;
+            if (DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(path)) == Error.Ok)
+                deleted = true;
+            else
+                GD.PushWarning($"{Time.GetDatetimeStringFromSystem()} SaveManager.cs: 删档失败 {path}");
+        }
+        if (deleted)
             GD.Print("[Save] 存档已删除");
     }
 

@@ -232,7 +232,7 @@ public partial class WorldMap : Control
     }
 
     /// <summary>从card.ini加载所有卡牌数据到BattleStateManager缓存中</summary>
-    private static void LoadCardDataCache()
+    public static void LoadCardDataCache()
     {
         if (BattleStateManager.IsCardDataCached) return;
         var iniPath = GameData.Resolve("res://cards/card.ini");
@@ -371,7 +371,7 @@ public partial class WorldMap : Control
     }
 
     /// <summary>首次启动时从deck.ini加载卡组并持久化DeckCardIds</summary>
-    private static void LoadDeck()
+    public static void LoadDeck()
     {
         // 已经初始化过则跳过
         if (BattleStateManager.IsDeckInitialized) return;
@@ -388,6 +388,9 @@ public partial class WorldMap : Control
 
         if (!configFile.HasSection("deck")) return;
 
+        // 防重复：LoadDeck 只应在“未初始化”时跑一次；这里清掉任何残留，
+        // 避免 IsDeckInitialized 被外部改成 false 时把同一批卡再追加一遍。
+        BattleStateManager.DeckCardIds.Clear();
         var deckKeys = configFile.GetSectionKeys("deck");
         foreach (var key in deckKeys)
         {

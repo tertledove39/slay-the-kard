@@ -30,7 +30,8 @@ def main():
               and "Panel/VolumeRows/VolumeSlider" in menu
               and "new HSlider" in row and "new HSlider" not in menu,
               "settings menu builds numeric sliders (shared SettingRow)"),
-        check("user://settings.cfg" in manager and "SaveUserValues" in manager, "settings persist in user storage"),
+        check("SettingsFileName" in manager and "OS.GetExecutablePath().GetBaseDir().PathJoin(SettingsFileName)" in manager
+              and "SaveUserValues" in manager, "settings persist next to the game (no user://)"),
         check("AudioServer.SetBusVolumeDb" in manager and "AudioServer.SetBusMute" in manager, "volume values control audio buses"),
         check("EnsureAudioBuses();" in manager and "AudioServer.AddBus()" in manager and "AudioServer.SetBusSend" in manager, "missing category buses are created before applying volume"),
         check("ApplyAllVolumes();\n            return;" in manager, "reinitialization reapplies current volume values"),

@@ -40,7 +40,7 @@ public partial class MulliganScreen : Control
     private Player _player;
     private Control _cardLayer;
     private Button _confirmButton;
-    private Label _countLabel;
+
     private TaskCompletionSource<bool> _confirmRequested;
 
     /// <summary>
@@ -55,7 +55,7 @@ public partial class MulliganScreen : Control
         var scene = ResourceLoader.Load<PackedScene>(ScenePath);
         if (scene?.Instantiate() is not MulliganScreen screen) return;
 
-        var layer = new CanvasLayer { Layer = OverlayLayer };
+        var layer = new CanvasLayer { Layer = 100 };
         field.GetTree().Root.AddChild(layer);
         layer.AddChild(screen);
         await screen.Run(field, player);
@@ -68,7 +68,7 @@ public partial class MulliganScreen : Control
         _player = player;
         _cardLayer = GetNode<Control>("CardLayer");
         _confirmButton = GetNode<Button>("ConfirmButton");
-        _countLabel = GetNode<Label>("CountLabel");
+
 
         _cards.AddRange(player.GetCardsInHand());
         if (_cards.Count == 0) return;
@@ -77,8 +77,7 @@ public partial class MulliganScreen : Control
         await DealIn();
 
         _confirmRequested = new TaskCompletionSource<bool>();
-        _confirmButton.Pressed += OnConfirmPressed;
-        UpdateCountLabel();
+        _confirmButton.Pressed += OnConfirmPressed;;
         await _confirmRequested.Task;
 
         _confirmButton.Disabled = true;
@@ -199,15 +198,9 @@ public partial class MulliganScreen : Control
         if (!_selected.Remove(card)) _selected.Add(card);
         if (_markers.TryGetValue(card, out var marker) && marker != null && IsInstanceValid(marker))
             marker.Visible = _selected.Contains(card);
-        UpdateCountLabel();
     }
 
-    private void UpdateCountLabel()
-    {
-        _countLabel.Text = _selected.Count == 0
-            ? "已选 0 张，直接开局"
-            : $"已选 {_selected.Count} 张，确认后洗回牌库并补抽";
-    }
+
 
     private void OnConfirmPressed()
     {

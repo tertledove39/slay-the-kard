@@ -10,19 +10,23 @@ public partial class CampaignVictory : CanvasLayer
 {
     /// <summary>暗幕层级，必须低于对白气泡的 100</summary>
     private const int OverlayLayer = 90;
-    private const float OverlayAlpha = 0.9f;
+    private const string ScenePath = "res://bin/campaign_victory.tscn";
     private const string DialoguePath = "res://dialogues/campaign_victory.dialogue";
     private const string DialogueTitle = "campaign_victory";
     private const string StartMenuPath = "res://bin/start_menu.tscn";
 
     /// <summary>
     /// 在指定节点上叠加通关浮层，播放战斗总结对白，随后返回开始菜单。
+    /// 暗幕等静态 UI 在 campaign_victory.tscn 里。
     /// </summary>
     public static async Task ShowAndReturnToMenu(Node parent)
     {
         if (parent == null || !GodotObject.IsInstanceValid(parent)) return;
 
-        var overlay = new CampaignVictory { Layer = OverlayLayer };
+        var scene = ResourceLoader.Load<PackedScene>(ScenePath);
+        if (scene?.Instantiate() is not CampaignVictory overlay) return;
+
+        overlay.Layer = OverlayLayer;
         parent.AddChild(overlay);
         await overlay.PlaySummaryAsync();
         overlay.QueueFree();
@@ -35,12 +39,6 @@ public partial class CampaignVictory : CanvasLayer
 
     private async Task PlaySummaryAsync()
     {
-        var background = new ColorRect();
-        background.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        background.Color = new Color(0f, 0f, 0f, OverlayAlpha);
-        background.MouseFilter = Control.MouseFilterEnum.Stop;
-        AddChild(background);
-
         var dialogue = GetNodeOrNull<GameDialogue>("/root/GameDialogue");
         if (dialogue == null)
         {

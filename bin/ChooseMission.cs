@@ -207,7 +207,9 @@ public partial class ChooseMission : Control
     {
         BattleStateManager.SelectedEnemy = enemyId;
         BattleStateManager.IsCampaignMode = true;
+        await Scene.instance.FadeInAsync();
         await SceneLoader.ChangeSceneAsync(this, "res://bin/battleField.tscn");
+        await Scene.instance.FadeOutAsync();
     }
 
     private async void StartEvent(string eventId)

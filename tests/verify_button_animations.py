@@ -53,7 +53,7 @@ def main():
               and 'UiButtonFx.Attach(backBtn, spinOnPress: false);' in store,
               'store refresh keeps its hover; back uses the 返回 icon + UiButtonFx'),
         check('btn.MouseEntered += () => AnimateButton(btn, HoverScale);' in event_scene, 'event choice buttons get hover effects'),
-        check('btn.MouseEntered += () => AnimateButton(btn, HoverScale);' in reward and 'skipBtn.MouseEntered += () => AnimateButton(skipBtn, HoverScale);' in reward, 'post-battle reward buttons get hover effects'),
+        check('btn.MouseEntered += () => AnimateButton(btn, HoverScale);' in reward and '_skipButton.MouseEntered += () => AnimateButton(_skipButton, HoverScale);' in reward, 'post-battle reward buttons get hover effects'),
         check('UiButtonFx.Attach(button, spinOnPress: false);' in display,
               'display deck back button (返回 icon) uses UiButtonFx'),
         check('UiButtonFx.Attach(_backButton, spinOnPress: false);' in choose,

@@ -86,6 +86,16 @@ public partial class FlyingEffect : Effect
         // 动的是卡本身，没有卡就什么都做不了。
         if (source == null || !IsInstanceValid(source)) return;
 
+        // 同一张卡已经有一份飞掠在动它时，不再重复“升起/降落”（否则会把半空位置
+        // 当成 basePosition，越叠越高），但仍执行「与起飞同时发生」的子效果：
+        // AirStrikeEffect 的 DuringRiseAsync 就是投弹/扫射，所以 B-29 的 6 段
+        // damage 仍会各自朝自己的目标扔炸弹，而不是只有第一段。
+        if (source.isUnderCardEffect)
+        {
+            await DuringRiseAsync(source, positions, count);
+            return;
+        }
+
         // 传了 time 就当作「整段总时长」，三段按比例一起缩放；不传就用场景里各段自己的秒数。
         float scale = 1f;
         if (time.HasValue && time.Value > 0f && TotalSeconds > 0f)

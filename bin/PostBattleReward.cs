@@ -13,6 +13,13 @@ public partial class PostBattleReward : CanvasLayer
     private Player _player;
     private List<CardData> _chosenGroup;
 
+    private const string ScenePath = "res://bin/post_battle_reward.tscn";
+    private ColorRect _dim;
+    private Label _title;
+    private ScrollContainer _scroll;
+    private Control _content;
+    private Button _skipButton;
+
     private const float CardDisplayScale = 1.0f;
     private const float CardDisplayWidth = 180f;
     private const float CardDisplayHeight = 240f;
@@ -36,11 +43,25 @@ public partial class PostBattleReward : CanvasLayer
     /// </summary>
     public static async Task Show(battlefield_ bf, Player player)
     {
-        var reward = new PostBattleReward();
+        var scene = ResourceLoader.Load<PackedScene>(ScenePath);
+        if (scene?.Instantiate() is not PostBattleReward reward)
+        {
+            GD.PushError("[PostBattleReward] 场景加载失败: " + ScenePath);
+            return;
+        }
         reward.Layer = 2;
         bf.AddChild(reward);
         await reward.Run(bf, player);
         reward.QueueFree();
+    }
+
+    public override void _Ready()
+    {
+        _dim = GetNode<ColorRect>("Dim");
+        _title = GetNode<Label>("Title");
+        _scroll = GetNode<ScrollContainer>("Scroll");
+        _content = GetNode<Control>("Scroll/Content");
+        _skipButton = GetNode<Button>("SkipButton");
     }
 
     private async Task Run(battlefield_ bf, Player player)
@@ -61,9 +82,8 @@ public partial class PostBattleReward : CanvasLayer
         if (_chosenGroup == null)
             return; // 玩家跳过
 
-        // 步骤3: 显示卡组替换界面
-        foreach (var child in GetChildren())
-            child.QueueFree();
+        // 步骤3: 显示卡组替换界面；先把奖励组的静态 UI 收起来
+        HideGroupSelection();
         var idsToRemove = await ChooseSomeCard.Show(this, MaxSwapCards, $"选择{MaxSwapCards}张要替换的卡牌");
         if (idsToRemove == null || idsToRemove.Count == 0)
             return; // 取消
@@ -89,6 +109,20 @@ public partial class PostBattleReward : CanvasLayer
     /// 稀有度回退顺序：优先常见卡
     /// </summary>
     private static readonly Rarity[] RarityFallbackOrder = { Rarity.Common, Rarity.Rare, Rarity.Epic, Rarity.Legendary };
+
+    /// <summary>Boss 战每组固定 2 金（Legendary）+ 2 银（Epic）+ 1 铜（Rare）。</summary>
+    private static readonly Rarity[] BossGroupRarities =
+    {
+        Rarity.Legendary, Rarity.Legendary,
+        Rarity.Epic, Rarity.Epic,
+        Rarity.Rare,
+    };
+
+    /// <summary>Boss 奖励缺货时的回退顺序：优先保留高稀有度。</summary>
+    private static readonly Rarity[] BossFallbackOrder =
+    {
+        Rarity.Legendary, Rarity.Epic, Rarity.Rare, Rarity.Common,
+    };
 
     /// <summary>
     /// 生成3组各5张的奖励卡牌。逐槽位按稀有度加权概率抽取，
@@ -124,14 +158,18 @@ public partial class PostBattleReward : CanvasLayer
             var group = new List<CardData>();
             var groupCounts = new Dictionary<string, int>();
 
+            bool isBossReward = BattleStateManager.IsBossBattle();
             for (int s = 0; s < CardsPerGroup; s++)
             {
-                Rarity targetRarity = PickRarityByWeight(rnd);
+                Rarity targetRarity = isBossReward
+                    ? BossGroupRarities[Mathf.Min(s, BossGroupRarities.Length - 1)]
+                    : PickRarityByWeight(rnd);
                 CardData chosen = TryPickCard(cardsByRarity, targetRarity, deckCounts, groupCounts, rnd);
 
                 if (chosen == null)
                 {
-                    foreach (var fb in RarityFallbackOrder)
+                    var fallbackOrder = isBossReward ? BossFallbackOrder : RarityFallbackOrder;
+                    foreach (var fb in fallbackOrder)
                     {
                         if (fb == targetRarity) continue;
                         chosen = TryPickCard(cardsByRarity, fb, deckCounts, groupCounts, rnd);
@@ -199,34 +237,34 @@ public partial class PostBattleReward : CanvasLayer
 
     // ============================ 组选择界面 ============================
 
+    private void HideGroupSelection()
+    {
+        _title.Visible = false;
+        _scroll.Visible = false;
+        _skipButton.Visible = false;
+        _dim.Visible = false;
+        foreach (var child in _content.GetChildren())
+            child.QueueFree();
+    }
+
     /// <summary>
-    /// 显示3组卡牌供玩家选择一组（或跳过），每组5张横向排列，各组纵向堆叠
+    /// 显示3组卡牌供玩家选择一组（或跳过），每组5张横向排列，各组纵向堆叠。
+    /// 静态结构在 post_battle_reward.tscn 里；这里只填卡牌与每组按钮。
     /// </summary>
     private async Task<List<CardData>> ShowGroupSelection(List<List<CardData>> groups)
     {
         var tcs = new TaskCompletionSource<List<CardData>>();
 
-        var bg = DarkBackground();
-        AddChild(bg);
-
-        // 标题
         var viewSize = GetViewport().GetVisibleRect().Size;
-        var title = MakeLabel("选择一组卡牌奖励", 30, Colors.Gold);
-        title.Position = new Vector2(viewSize.X / 2 - 250, 30);
-        title.Size = new Vector2(500, 50);
-        AddChild(title);
+        _title.Visible = true;
+        _title.Text = "选择一组卡牌奖励";
+        _scroll.Visible = true;
+        _scroll.Position = new Vector2(0, 95);
+        _scroll.Size = new Vector2(viewSize.X, Mathf.Max(200, viewSize.Y - 175));
+        _skipButton.Visible = true;
+        _dim.Visible = true;
 
-        var scroll = new ScrollContainer
-        {
-            Position = new Vector2(0, 95),
-            Size = new Vector2(viewSize.X, Mathf.Max(200, viewSize.Y - 175)),
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            VerticalScrollMode = ScrollContainer.ScrollMode.Auto
-        };
-        AddChild(scroll);
-
-        var content = new Control();
-        scroll.AddChild(content);
+        var content = _content;
 
         // 计算横向布局参数：5张卡牌一行
         float scaledW = CardDisplayWidth * CardDisplayScale;
@@ -264,15 +302,12 @@ public partial class PostBattleReward : CanvasLayer
             content.AddChild(btn);
         }
 
-        // "跳过"按钮
-        var skipBtn = new Button();
-        skipBtn.Text = "跳过奖励";
-        skipBtn.Position = new Vector2(viewSize.X / 2 - 70, viewSize.Y - 65);
-        skipBtn.Size = new Vector2(140, 44);
-        skipBtn.MouseEntered += () => AnimateButton(skipBtn, HoverScale);
-        skipBtn.MouseExited += () => AnimateButton(skipBtn, 1f);
-        skipBtn.Pressed += () => { if (!tcs.Task.IsCompleted) tcs.SetResult(null); };
-        AddChild(skipBtn);
+        // "跳过"按钮（场景里的 SkipButton）
+        _skipButton.Position = new Vector2(viewSize.X / 2 - 70, viewSize.Y - 65);
+        _skipButton.Size = new Vector2(140, 44);
+        _skipButton.MouseEntered += () => AnimateButton(_skipButton, HoverScale);
+        _skipButton.MouseExited += () => AnimateButton(_skipButton, 1f);
+        _skipButton.Pressed += () => { if (!tcs.Task.IsCompleted) tcs.SetResult(null); };
 
         return await tcs.Task;
     }

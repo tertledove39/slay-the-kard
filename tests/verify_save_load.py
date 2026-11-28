@@ -64,8 +64,9 @@ def main():
 
     # ==================== ② 存档内容 ====================
     print("\n--- ② 存档存了什么 ---")
-    results.append(check('private const string SavePath = "user://save.cfg";' in save,
-                         "存档落在 user://save.cfg（与 settings.cfg 同一套路）"))
+    results.append(check('private const string SaveFileName = "save.cfg";' in save
+                         and 'OS.GetExecutablePath().GetBaseDir().PathJoin(SaveFileName)' in save,
+                         "存档默认落在游戏目录（exe 旁 save.cfg），编辑器/不可写时回退 user://"))
     results.append(check("public static bool HasSave()" in save
                          and "public static void Save()" in save
                          and "public static bool Load()" in save
