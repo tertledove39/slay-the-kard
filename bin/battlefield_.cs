@@ -2068,6 +2068,9 @@ InputState currentInputState = InputState.nil;
 
     public override void _Process(double delta)
     {
+        // 前线归属变化时把 Frontline 指示条挪到对应阵线之间
+        UpdateFrontlineIndicator();
+
         // 必须先 UpdateHover 再 RefreshAllCardDisplayOrder
         // 否则 SetHover(false) 的 ZIndex=10 不会被纠正为 20，导致1帧闪烁
         if (player1 != null)
@@ -2943,6 +2946,66 @@ InputState currentInputState = InputState.nil;
         if (card.GetIsFriend() == IsFriend.enemy && enemySupprotLine.Contains(place))
             return CheckIfFrontLineIsFriend() != IsFriend.friend;
         return true;
+    }
+
+    // ======================== 前线指示条 ========================
+
+    Sprite2D frontlineSprite;
+    IsFriend? _lastFrontLineOwner;
+    Tween _frontlineTween;
+
+    /// <summary>
+    /// 按前线归属把场景里的 Frontline 指示条挪到对应位置：
+    /// 我方占领（前线有我方牌）→ Place3 与 Place8 的中点，
+    /// 敌方占领（前线有敌方牌）→ Place8 与 Place13 的中点，
+    /// 未被占领（前线没有牌）→ Place3 与 Place13 的中点。
+    /// 每帧调用一次，只有归属真的变了才移动，并用一小段补间过渡。
+    /// </summary>
+    void UpdateFrontlineIndicator()
+    {
+        if (frontlineSprite == null || !GodotObject.IsInstanceValid(frontlineSprite))
+        {
+            frontlineSprite = GetNodeOrNull<Sprite2D>("Frontline");
+            if (frontlineSprite == null) return;
+        }
+
+        IsFriend owner = CheckIfFrontLineIsFriend();
+        if (_lastFrontLineOwner == owner) return;
+
+        // 第一次算出来的位置直接落位，避免开场从场景里的旧坐标飞过来
+        bool firstPlacement = _lastFrontLineOwner == null;
+        _lastFrontLineOwner = owner;
+
+        Vector2 target = owner switch
+        {
+            IsFriend.friend => GetPlaceMidpoint("Place3", "Place8"),
+            IsFriend.enemy => GetPlaceMidpoint("Place8", "Place13"),
+            _ => GetPlaceMidpoint("Place3", "Place13"),
+        };
+
+        if (_frontlineTween != null && _frontlineTween.IsValid())
+            _frontlineTween.Kill();
+
+        if (firstPlacement || !IsInsideTree())
+        {
+            frontlineSprite.Position = target;
+            return;
+        }
+
+        _frontlineTween = CreateTween();
+        _frontlineTween.SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+        _frontlineTween.TweenProperty(frontlineSprite, "position", target, 0.3f);
+    }
+
+    /// <summary>两个格位节点的中点；格位缺失时保持指示条当前位置。</summary>
+    Vector2 GetPlaceMidpoint(string a, string b)
+    {
+        var offset = new Vector2(81.0F, 140.0F);
+        var placeA = GetNodeOrNull<Node2D>(a);
+        var placeB = GetNodeOrNull<Node2D>(b);
+        if (placeA == null || placeB == null)
+            return frontlineSprite?.Position ?? Vector2.Zero;
+        return (placeA.Position + placeB.Position) * 0.5f + offset;
     }
 
     List<cardBase_> enemyDeck;
