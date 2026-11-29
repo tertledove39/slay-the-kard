@@ -11,7 +11,9 @@
 [ext_resource type="PackedScene" uid="uid://bqw3sp6xgknb" path="res://bin/place.tscn" id="8_r58wv"]
 [ext_resource type="Script" uid="uid://ceefw2hlywr3l" path="res://bin/Cardbase.cs" id="9_uwbmh"]
 [ext_resource type="Script" uid="uid://fcjignj7pq5c" path="res://End.cs" id="11_h5p18"]
-[ext_resource type="PackedScene" path="res://bin/settlement_panel.tscn" id="12_settle"]
+[ext_resource type="PackedScene" uid="uid://df8dshsnrm17s" path="res://bin/settlement_panel.tscn" id="12_settle"]
+[ext_resource type="Shader" uid="uid://cnwkhcqcqp4bv" path="res://bin/frontline.gdshader" id="15_wlcjv"]
+[ext_resource type="Texture2D" uid="uid://bs0fes2gi6sxs" path="res://bin/frontline.svg" id="16_22fik"]
 [ext_resource type="Texture2D" uid="uid://bld20lb7agkfc" path="res://assest/设置.png" id="16_gear"]
 [ext_resource type="Texture2D" uid="uid://quye3ue40t20" path="res://assest/卡组.png" id="17_deck"]
 
@@ -36,6 +38,11 @@ font_size = 130
 font_color = Color(1, 0.73333335, 0, 1)
 outline_size = 12
 outline_color = Color(1, 0.7254902, 0, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ijjev"]
+shader = ExtResource("15_wlcjv")
+shader_parameter/alpha_at_v0 = 0.8
+shader_parameter/alpha_at_v1 = 0.2
 
 [node name="BattleField" type="Control" unique_id=1682352351]
 layout_mode = 3
@@ -204,6 +211,12 @@ mouse_default_cursor_shape = 2
 texture_normal = ExtResource("17_deck")
 ignore_texture_size = true
 stretch_mode = 5
+
+[node name="Frontline" type="Sprite2D" parent="." unique_id=607093073]
+z_index = 40
+material = SubResource("ShaderMaterial_ijjev")
+position = Vector2(754, 269)
+texture = ExtResource("16_22fik")
 
 [connection signal="pressed" from="NextTurnButton" to="." method="OnNextTurnButtonPressed"]
 [connection signal="pressed" from="DeckButton" to="." method="OnDeckButtonPressed"]
